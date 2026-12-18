@@ -1,0 +1,2 @@
+// The icon Explorer shows; regenerate the .ico with sillybullet-icon-export.
+IDI_ICON1 ICON "../../assets/sillybullet.ico"

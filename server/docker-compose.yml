@@ -1,0 +1,30 @@
+# Local dependencies only; the server itself runs on the host (scripts/server.sh).
+#   Postgres -> localhost:5491 · Adminer (database UI) -> http://localhost:4102
+name: sillybullet
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: sillybullet
+      POSTGRES_PASSWORD: sillybullet
+      POSTGRES_DB: sillybullet
+    ports:
+      - "127.0.0.1:5491:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sillybullet -d sillybullet"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  adminer:
+    image: adminer:5
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - "127.0.0.1:4102:8080"
+
+volumes:
+  pgdata:

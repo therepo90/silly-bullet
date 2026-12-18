@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+deps/
+logs/
+.env
+.vs/
+.idea/
+*.user
+CMakeUserPresets.json

@@ -1,0 +1,59 @@
+# AGENTS.md – SillyBullet
+
+Pushbullet clone: every account has one conversation shared by its devices. `desktop/` is C++20 + Qt 6 Widgets,
+`server/` is Node 26 + TypeScript + Postgres for CapRover, files live in the owner's **upload-api**
+(`projects/upload-api`, a separate project: do not change it). A mobile app comes later and will use the same API.
+The interface must stay dead simple: a login, then a chat. Decisions: [docs/adr](docs/adr/README.md).
+
+## Build, test, run
+
+`scripts/*.sh` are for the owner's zsh: `dev.sh` (local stack), `desktop.sh`, `selftest.sh`, `tidy.sh`; see
+[README.md](README.md). From PowerShell:
+
+```powershell
+$root = 'C:\Users\Repo\projects\claude\sillybullet'
+npm run typecheck --prefix "$root\server"; npm test --prefix "$root\server"
+cmake -S "$root\desktop" --preset windows
+cmake --build "$root\desktop\build\windows" --config Debug --parallel
+ctest --test-dir "$root\desktop\build\windows" -C Debug --parallel 5 --output-on-failure
+```
+
+`EndToEndTest` is skipped unless `SILLYBULLET_E2E_SERVER` and `SILLYBULLET_E2E_INBOX` are set. Run it through
+`scripts/selftest.sh`, which gives it its own server (4110), fake mailer (4111) and database; **never point it at a server
+with the real mailer**. `SILLYBULLET_E2E_SCREENSHOTS=<folder>` makes it save pictures of the windows. From the agent's
+PowerShell run scripts with `& 'C:\Program Files\Git\bin\bash.exe' --noprofile --norc scripts/selftest.sh`.
+
+## Architecture
+
+| Part | What |
+| --- | --- |
+| `server/src/auth` | `AccountService` (register, confirm by mailed code, sign in, reset), `PasswordHasher` (scrypt), `SessionService` (hashed random tokens) |
+| `server/src/mail` | `HttpMailer`: the owner's `mailer` service |
+| `server/src/messages` | `MessageService` (save, history, `follow` for the live stream), `MessageHub` (in-process, so **one instance only**) |
+| `server/src/uploads` | `UploadTokenService`: the JWT upload-api expects, as `tmp-file-token` in resume-stuff |
+| `server/src/dev` | `FakeMailer` with an inbox to read; not in the production build |
+| `desktop/src/core` | `ApiClient`, `AccountClient`, `EventStream` (SSE, reconnects), `ChatSession` (history, sending, retries), `FileUpload`/`FileDownload` (parts, SHA-256), `FileCache` |
+| `desktop/src/platform` | `TokenStore`: Credential Manager / Keychain |
+| `desktop/src/ui` | `MainWindow` → `LoginPage` / `ChatPage` → `ConversationView`, `Composer`, `AttachmentView`, `MessageText`; `Theme` (style sheet, icon) |
+
+API: `POST /auth/register|verify|login|logout|password-reset/request|password-reset`, `POST /api/upload-token`,
+`GET|POST /api/messages`, `GET /api/events?after=<id>` (SSE). A message's `clientId` makes sending idempotent.
+
+## Gotchas
+
+- **upload-api**: refuses files over 50 MB (hence parts), needs a file extension, ignores `Range`, deduplicates by MD5,
+  returns the id as `id` (not `filename`, as the code in resume-stuff assumes). It does not start on Node 25+
+  (`SlowBuffer`), so `scripts/upload-api.sh` uses Node 22 from nvm and overrides its env instead of reading its `.env`.
+- What opens a file is decided by its **extension**, never by the sender's MIME type (`FileCache::kindOf`); only
+  pictures and films are opened, everything else can only be saved.
+- The session token must never go to upload-api; transfers use `ApiClient::network()` without it.
+- `QTRY_*`/`qWait` sleep between event rounds and starve uploads (about 1 MB/s): wait for transfers in a real event loop.
+- `QTextEdit` re-lays out its document to the widget's width on every change: measure on a clone (`MessageText`).
+- A simulated drop needs a `QDragEnterEvent` first.
+- AddressSanitizer is used in Debug builds only when Visual Studio has that component; it is not installed here.
+- After changing `Theme::appIcon`, run `build/windows/tools/Debug/sillybullet-icon-export.exe assets/sillybullet.ico`.
+
+## Not done or not verified
+
+macOS (the code is there, never built), deployment to CapRover, deleting messages, film
+thumbnails, installer and code signing, mobile app.

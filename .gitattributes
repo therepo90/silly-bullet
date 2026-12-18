@@ -1,0 +1,4 @@
+# Bash scripts and the Docker build need LF also when checked out on Windows.
+* text=auto eol=lf
+*.ico binary
+*.png binary

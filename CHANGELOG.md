@@ -1,0 +1,18 @@
+# Changelog
+
+Format: [Keep a Changelog](https://keepachangelog.com), newest first.
+
+## 2026-12-18 – feat: SillyBullet desktop app and server
+
+### Added
+
+- Desktop app for Windows: one chat shared by all your computers.
+- Accounts with e-mail and password. A code sent by e-mail confirms the address, and resets a forgotten password.
+- Text with clickable links; photos with a preview; films and any other files. Send with the + button, drag and drop,
+  or paste (also a copied picture).
+- Files of any size arrive byte for byte as they were sent; the app checks them with SHA-256.
+- Messages appear live on the other computers; after a lost connection the app catches up by itself. A failed message
+  can be sent again without creating a duplicate.
+- Notification when a message comes while the app is in the background.
+- Server for CapRover, open only to the e-mails you list.
+- Scripts that run everything locally, if you like with a fake mail inbox instead of real e-mails.

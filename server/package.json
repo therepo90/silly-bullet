@@ -1,0 +1,38 @@
+{
+  "name": "sillybullet-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SillyBullet server: accounts with confirmed e-mail, message history in Postgres, live delivery over SSE, upload tokens for upload-api.",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/server.main.js",
+    "server": "node --use-system-ca --env-file-if-exists=.env --import tsx src/server.main.ts",
+    "fake-mailer": "node --env-file-if-exists=.env --import tsx src/dev/fake-mailer.main.ts",
+    "test": "node --import tsx --test --test-timeout=20000 --test-force-exit \"src/**/*.test.ts\"",
+    "test:file": "node --import tsx --test --test-timeout=20000 --test-force-exit"
+  },
+  "dependencies": {
+    "@prometheus-io/client": "^0.16.1",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "got": "^16.3.2",
+    "inversify": "^8.3.1",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "uuid": "^14.0.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  }
+}

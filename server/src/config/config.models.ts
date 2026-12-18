@@ -1,0 +1,33 @@
+export interface MailerConfig {
+  readonly url: string;
+  readonly password: string;
+  readonly timeoutMs: number;
+}
+
+export interface UploadApiConfig {
+  /** Address the desktop app uploads to and downloads from. */
+  readonly url: string;
+  /** `clientId` claim upload-api accepts (its ALLOWED_CLIENT_ID). */
+  readonly clientId: string;
+  readonly jwtSecret: string;
+  readonly tokenTtlSeconds: number;
+  /** Files are cut into parts of this size, because upload-api refuses files over 50 MB. */
+  readonly partBytes: number;
+}
+
+export interface ServerConfig {
+  readonly port: number;
+  readonly databaseUrl: string;
+  /** Lower-case e-mails that may have an account; `*` lets everyone register. */
+  readonly allowedEmails: readonly string[];
+  readonly mailer: MailerConfig;
+  readonly uploadApi: UploadApiConfig;
+  readonly sessionIdleDays: number;
+  readonly codeTtlMs: number;
+  /** How long to wait before another code is sent to the same address. */
+  readonly codeCooldownMs: number;
+  /** Requests to /auth one address may make in the window. */
+  readonly authRateLimit: number;
+  readonly authRateWindowMs: number;
+  readonly heartbeatMs: number;
+}

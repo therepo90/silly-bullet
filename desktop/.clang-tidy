@@ -1,0 +1,15 @@
+# Run by scripts/tidy.sh. Left out: rules that fight Qt's own idioms (parent-owned `new`, reference members) or only
+# restate layout constants as "magic numbers", and json["field"], which is safe in Qt.
+Checks: >
+  -*,bugprone-*,clang-analyzer-*,performance-*,modernize-*,cppcoreguidelines-*,
+  -bugprone-easily-swappable-parameters,
+  -cppcoreguidelines-avoid-const-or-ref-data-members,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -cppcoreguidelines-pro-type-reinterpret-cast,
+  -modernize-raw-string-literal,
+  -modernize-use-trailing-return-type,
+  -performance-enum-size
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'desktop[/\\]src[/\\]'

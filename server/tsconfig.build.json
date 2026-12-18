@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  // Tests, fakes and the fake mailer never reach the production image.
+  "exclude": ["node_modules", "dist", "src/**/*.test.ts", "src/testing/**", "src/dev/**"]
+}
