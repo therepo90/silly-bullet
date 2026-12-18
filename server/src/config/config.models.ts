@@ -18,6 +18,8 @@ export interface UploadApiConfig {
 export interface ServerConfig {
   readonly port: number;
   readonly databaseUrl: string;
+  /** Created when missing; keeps our tables apart in a shared database. */
+  readonly databaseSchema: string;
   /** Lower-case e-mails that may have an account; `*` lets everyone register. */
   readonly allowedEmails: readonly string[];
   readonly mailer: MailerConfig;

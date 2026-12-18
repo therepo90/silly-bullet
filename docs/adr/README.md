@@ -9,3 +9,4 @@ rewritten; mark them `Superseded by NNNN` or `Amended by NNNN`.
 | [0002](0002-files-in-parts-through-upload-api.md) | Files go straight to upload-api, in parts | Accepted |
 | [0003](0003-google-login-through-the-server.md) | Google login through the server, with a fake Google for development | Superseded by 0004 |
 | [0004](0004-accounts-with-email-and-password.md) | Accounts with e-mail and password, confirmed by a mailed code | Accepted |
+| [0005](0005-own-schema-in-a-shared-database.md) | Own schema in a shared database | Accepted |

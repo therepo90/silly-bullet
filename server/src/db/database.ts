@@ -16,12 +16,6 @@ const SCHEMA = `
     verified_at timestamptz,
     created_at timestamptz not null default now()
   );
-  -- Accounts from the time of Google sign-in keep their messages; they register again with a password (ADR 0004).
-  alter table users drop column if exists google_subject;
-  alter table users drop column if exists name;
-  alter table users add column if not exists password_hash text;
-  alter table users add column if not exists verified_at timestamptz;
-  create unique index if not exists users_email_key on users (email);
   create table if not exists email_codes (
     user_id uuid not null references users (id) on delete cascade,
     purpose text not null,
@@ -57,15 +51,20 @@ const SCHEMA = `
 export class Database {
   private readonly pool: pg.Pool;
 
-  public constructor(@inject(TYPES.Config) config: ServerConfig) {
-    // A Pool connects on the first query, so nothing happens here yet.
-    this.pool = new pg.Pool({ connectionString: config.databaseUrl });
+  public constructor(@inject(TYPES.Config) private readonly config: ServerConfig) {
+    // A Pool connects on the first query, so nothing happens here yet. Every table lives in our own schema: the
+    // database may be shared with projects that have a `users` table too (ADR 0005).
+    this.pool = new pg.Pool({
+      connectionString: config.databaseUrl,
+      options: `-c search_path=${config.databaseSchema}`,
+    });
     this.pool.on('error', (error) => console.error('postgres connection lost:', error.message));
   }
 
   public async start(): Promise<void> {
     for (let attempt = 1; ; attempt += 1) {
       try {
+        await this.pool.query(`create schema if not exists ${pg.escapeIdentifier(this.config.databaseSchema)}`);
         await this.pool.query(SCHEMA);
         return;
       } catch (error) {

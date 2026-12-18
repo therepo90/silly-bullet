@@ -2,6 +2,17 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), newest first.
 
+## 2026-12-18 – feat: own database schema and CapRover deployment
+
+### Changed
+
+- The app connects to the server on the VPS by default; `./scripts/desktop.sh` starts it against the local one.
+
+### Added
+
+- `./scripts/deploy.sh` deploys the server to CapRover.
+- The server keeps its tables in its own schema, so it can share a Postgres database with other projects.
+
 ## 2026-12-18 – feat: SillyBullet desktop app and server
 
 ### Added

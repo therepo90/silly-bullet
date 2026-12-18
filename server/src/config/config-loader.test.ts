@@ -23,6 +23,7 @@ describe('ConfigLoader', () => {
     'a missing list of allowed e-mails': { ALLOWED_EMAILS: undefined },
     'an empty list of allowed e-mails': { ALLOWED_EMAILS: ' , ' },
     'plain http to a public upload-api': { UPLOAD_API_URL: 'http://files.example.com' },
+    'a schema name that is not a plain identifier': { DATABASE_SCHEMA: 'a; drop table users' },
     'plain http to a public mailer': { MAILER_URL: 'http://mailer.example.com' },
   };
   for (const [name, change] of Object.entries(invalid)) {

@@ -14,11 +14,15 @@ const serviceUrl = z
   .refine(isHttpsOrLocal, 'must use https (http is allowed only for localhost)')
   .transform((value) => value.replace(/\/+$/, ''));
 
+// Lower case only, so that the name means the same quoted and unquoted.
+const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
+
 const milliseconds = z.coerce.number().int().nonnegative();
 
 const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(0).max(65535).default(4100),
   DATABASE_URL: z.string().min(1),
+  DATABASE_SCHEMA: z.string().regex(SCHEMA_NAME).default('silly_bullet'),
   ALLOWED_EMAILS: z
     .string()
     .transform((value) =>
@@ -55,6 +59,7 @@ export class ConfigLoader {
     return Object.freeze({
       port: env.PORT,
       databaseUrl: env.DATABASE_URL,
+      databaseSchema: env.DATABASE_SCHEMA,
       allowedEmails: Object.freeze(env.ALLOWED_EMAILS),
       mailer: Object.freeze({
         url: env.MAILER_URL,

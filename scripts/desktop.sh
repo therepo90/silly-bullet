@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds and starts the desktop app. Usage: scripts/desktop.sh [debug|release] [app options, e.g. --server https://…]
+# Builds the desktop app and starts it against the local stack (scripts/dev.sh). Usage: scripts/desktop.sh [debug|release] [app options, e.g. --server https://…]
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 CONFIG="${1:-release}"
@@ -13,5 +13,5 @@ else
   APP="$DESKTOP_DIR/build/macos/$FOLDER/sillybullet.app/Contents/MacOS/sillybullet"
 fi
 [[ -x "$APP" ]] || fail "Not found: $APP"
-"$APP" "$@" &
+"$APP" --server "http://localhost:$(envval PORT)" "$@" &
 ok "SillyBullet started"

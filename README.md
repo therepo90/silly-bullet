@@ -36,60 +36,22 @@ values from `server/.env.example` nothing is really sent: the codes appear in th
 
 ## Deploy to CapRover
 
-Three apps, next to the MinIO that is already there. No Redis: nothing here needs a queue or a shared cache.
-
 | App | What | Public |
 | --- | --- | --- |
-| `silly-bullet-postgres` | One-click PostgreSQL, used by both apps below (their tables do not clash) | no |
-| `silly-bullet-upload-api` | The `upload-api` project, with its own bucket | yes, https |
-| `silly-bullet-api` | This repository (`server/`) | yes, https |
+| `postgres-shared` | The shared PostgreSQL, default database `postgres`; the server creates its own schema `silly_bullet` there | no |
+| `upload-api-shared` | The `upload-api` project, bucket `shared` in the common MinIO | yes, https://upload-api.idontknowhatimdoing.com: the app talks to it directly |
+| `silly-bullet-api` | This repository (`server/`) | yes |
 
-For both public apps: container HTTP port **3000**, enable and force HTTPS, one instance.
+No Redis: nothing here needs a queue or a shared cache.
 
-Variables of `silly-bullet-upload-api`:
+1. Both public apps: container HTTP port **3000**, force HTTPS, one instance.
+2. Variables: `server/.env.example` lists those of `silly-bullet-api` (without `PORT`). Filled in for both apps they are kept
+   in the git-ignored `caprover/` folder, for the dashboard's bulk edit. `UPLOAD_API_JWT_SECRET` equals upload-api's
+   `JWT_SECRET`, `UPLOAD_API_CLIENT_ID` its `ALLOWED_CLIENT_ID`; `UPLOAD_API_URL` is the public https address.
+3. `npm run deploy:shared` in `upload-api`, then `./scripts/deploy.sh` here. Both deploy the last commit on `main`.
 
-```
-BUCKET=silly-bullet
-MINIO_HOST=srv-captain--<the MinIO app>
-MINIO_PORT=9000
-MINIO_ROOT_USER=…
-MINIO_ROOT_PASSWORD=…
-POSTGRES_HOST=srv-captain--silly-bullet-postgres
-POSTGRES_PORT=5432
-POSTGRES_USER=…
-POSTGRES_PASSWORD=…
-POSTGRES_DB=…
-ALLOWED_CLIENT_ID=sillybullet
-JWT_SECRET=<new long random value>
-UPLOAD_SERVING_API=https://silly-bullet-upload-api.<domain>
-SENTRY_DSN=<as in the other upload-api apps>
-```
-
-Variables of `silly-bullet-api`:
-
-```
-DATABASE_URL=postgres://<user>:<password>@srv-captain--silly-bullet-postgres:5432/<database>
-ALLOWED_EMAILS=<your addresses, comma-separated; not *>
-MAILER_URL=https://mailer.financialpanda.pl/api/google/send-email
-MAILER_PASSWORD=…
-UPLOAD_API_URL=https://silly-bullet-upload-api.<domain>
-UPLOAD_API_CLIENT_ID=sillybullet
-UPLOAD_API_JWT_SECRET=<the same JWT_SECRET>
-```
-
-A password with characters such as `@`, `/` or `#` must be percent-encoded in `DATABASE_URL`. `openssl rand -hex 32`
-makes a good secret.
-
-Deploy what is committed on `main` (`caprover deploy -b main` in this repository, and in `upload-api`), then build the
-app for that server:
-
-```sh
-cmake -S desktop --preset windows -DSILLYBULLET_SERVER_URL=https://silly-bullet-api.<domain>
-./scripts/build.sh
-```
-
-(or start any build with `--server https://silly-bullet-api.<domain>`). Accounts and messages of the local stack stay
-local.
+The app uses this server by default (`SILLYBULLET_SERVER_URL` in `desktop/CMakeLists.txt`); `./scripts/desktop.sh` starts it
+against the local stack. Accounts and messages of the two are separate.
 
 ## Good to know
 

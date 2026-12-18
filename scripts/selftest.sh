@@ -36,7 +36,7 @@ docker compose -f "$SERVER_DIR/docker-compose.yml" exec -T postgres \
 export MAILER_URL="$TEST_MAILER/api/google/send-email" MAILER_PASSWORD=selftest
 start_background test-mailer "$TEST_MAILER/" "$SERVER_DIR" node --import tsx src/dev/fake-mailer.main.ts
 export PORT="$(port_of "$TEST_SERVER")" DATABASE_URL="postgres://sillybullet:sillybullet@localhost:5491/$TEST_DATABASE"
-export ALLOWED_EMAILS='*' AUTH_RATE_LIMIT=1000
+export DATABASE_SCHEMA=silly_bullet ALLOWED_EMAILS='*' AUTH_RATE_LIMIT=1000
 start_background test-server "$TEST_SERVER/health" "$SERVER_DIR" \
   node --env-file-if-exists=.env --import tsx src/server.main.ts
 

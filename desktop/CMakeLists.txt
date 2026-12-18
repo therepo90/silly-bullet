@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-set(SILLYBULLET_SERVER_URL "http://localhost:4100" CACHE STRING "Server the app uses without --server")
+set(SILLYBULLET_SERVER_URL "https://silly-bullet-api.idontknowhatimdoing.com" CACHE STRING "Server the app uses without --server")
 
 # Prebuilt Qt in deps/ (scripts/qt.sh); the presets point CMAKE_PREFIX_PATH there.
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent Test)
