@@ -3,7 +3,7 @@ import type { Session } from '../auth/auth.models.ts';
 import type { ServerConfig } from '../config/config.models.ts';
 import { TYPES } from '../types.ts';
 import type { MessageHub, MessageListener } from './message-hub.ts';
-import type { Message, MessageRepository, MessageView, NewMessage, SavedMessage } from './messages.models.ts';
+import type { HistoryFilter, Message, MessageRepository, MessageView, NewMessage, SavedMessage } from './messages.models.ts';
 
 const CATCH_UP_PAGE = 200;
 
@@ -22,8 +22,8 @@ export class MessageService {
     return { message: view, created: saved.created };
   }
 
-  public async history(session: Session, before: number | undefined, limit: number): Promise<MessageView[]> {
-    const messages = await this.messages.listBefore(session.user.id, before, limit);
+  public async history(session: Session, filter: HistoryFilter, limit: number): Promise<MessageView[]> {
+    const messages = await this.messages.listBefore(session.user.id, filter, limit);
     return messages.map((message) => this.toView(message));
   }
 

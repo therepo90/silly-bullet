@@ -42,6 +42,7 @@ add_library(sillybullet_core STATIC
     src/core/FileDownload.cpp
     src/core/FileUpload.cpp
     src/core/LinkText.cpp
+    src/core/MessageFinder.cpp
     src/core/SseParser.cpp
 )
 target_include_directories(sillybullet_core PUBLIC src)
@@ -63,9 +64,12 @@ add_library(sillybullet_ui STATIC
     src/ui/ChatPage.cpp
     src/ui/Composer.cpp
     src/ui/ConversationView.cpp
+    src/ui/ImageFile.cpp
     src/ui/LoginPage.cpp
     src/ui/MainWindow.cpp
+    src/ui/MediaGallery.cpp
     src/ui/MessageText.cpp
+    src/ui/PhotoViewer.cpp
     src/ui/Theme.cpp
 )
 target_link_libraries(sillybullet_ui PUBLIC sillybullet_core sillybullet_platform Qt6::Widgets)
@@ -107,7 +111,8 @@ function(sillybullet_add_test name source)
     target_link_libraries(${name} PRIVATE sillybullet_ui sillybullet_testing)
     # Away from sillybullet.exe, whose deployed plugins lack the offscreen one.
     set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
-    add_test(NAME ${name} COMMAND ${name})
+    # To a file: CTest shows nothing of what Qt Test prints on Windows.
+    add_test(NAME ${name} COMMAND ${name} -o "${CMAKE_BINARY_DIR}/tests/${name}.txt,txt" -o -,txt)
     set_tests_properties(${name} PROPERTIES TIMEOUT 60 SKIP_REGULAR_EXPRESSION "SKIP   :")
     set_property(TEST ${name} PROPERTY ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:${SILLYBULLET_QT_BIN_DIR}"
@@ -119,6 +124,7 @@ endfunction()
 
 sillybullet_add_test(TextTest src/core/Text.test.cpp)
 sillybullet_add_test(TransferTest src/core/Transfer.test.cpp)
+sillybullet_add_test(MessageFinderTest src/core/MessageFinder.test.cpp)
 sillybullet_add_test(ChatSessionTest src/core/ChatSession.test.cpp)
 sillybullet_add_test(AccountClientTest src/core/AccountClient.test.cpp)
 # Skipped without SILLYBULLET_E2E_SERVER: needs the whole local stack (scripts/selftest.sh).

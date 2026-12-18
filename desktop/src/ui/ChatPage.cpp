@@ -3,6 +3,7 @@
 #include "core/ApiClient.h"
 #include "ui/Composer.h"
 #include "ui/ConversationView.h"
+#include "ui/MediaGallery.h"
 
 #include <QDateTime>
 #include <QDragEnterEvent>
@@ -10,26 +11,56 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMimeData>
 #include <QPushButton>
+#include <QShortcut>
+#include <QStackedWidget>
 #include <QVBoxLayout>
 #include <QtConcurrentRun>
 
+using namespace std::chrono_literals;
+
+namespace {
+constexpr auto kSearchDelay = 250ms;
+constexpr int kSearchWidth = 170;
+} // namespace
+
 ChatPage::ChatPage(ApiClient& api, const QString& deviceId, const QString& email, const QString& cacheFolder,
                    QWidget* parent)
-    : QWidget(parent), m_session(api), m_cache(cacheFolder), m_status(new QLabel(tr("Connecting…"), this)),
-      m_error(new QLabel(this)), m_conversation(new ConversationView(deviceId, m_cache, api.network(), this)),
-      m_composer(new Composer(this)) {
+    : QWidget(parent), m_session(api), m_search(api), m_cache(cacheFolder),
+      m_status(new QLabel(tr("Connecting…"), this)), m_error(new QLabel(this)),
+      m_searchField(new QLineEdit(this)), m_views(new QStackedWidget(this)),
+      m_conversation(new ConversationView(deviceId, m_cache, api.network(), m_views)),
+      m_matches(new ConversationView(deviceId, m_cache, api.network(), m_views)),
+      m_noMatches(new QLabel(m_views)), m_gallery(new MediaGallery(api, m_cache, m_views)),
+      m_media(new QPushButton(tr("Media"), this)), m_composer(new Composer(this)) {
     setAcceptDrops(true);
     m_status->setObjectName("muted");
     m_error->setObjectName("error");
     m_error->setWordWrap(true);
     m_error->hide();
-    auto* account = new QLabel(email, this);
-    account->setObjectName("muted");
-    account->setTextFormat(Qt::PlainText);
+    m_searchField->setPlaceholderText(tr("Search"));
+    m_searchField->setToolTip(tr("Find messages and files (Ctrl+F)"));
+    m_searchField->setClearButtonEnabled(true);
+    m_searchField->setMaximumWidth(kSearchWidth);
+    m_conversation->setObjectName("conversation");
+    m_matches->setObjectName("matches");
+    m_noMatches->setObjectName("muted");
+    m_noMatches->setAlignment(Qt::AlignCenter);
+    m_noMatches->setTextFormat(Qt::PlainText);
+    m_noMatches->setWordWrap(true);
+    for (QWidget* view : std::initializer_list<QWidget*>{m_conversation, m_matches, m_noMatches, m_gallery})
+        m_views->addWidget(view);
+    m_searchDelay.setSingleShot(true);
+    m_searchDelay.setInterval(kSearchDelay);
+    m_media->setObjectName("link");
+    m_media->setCheckable(true);
+    m_media->setCursor(Qt::PointingHandCursor);
+    m_media->setToolTip(tr("All photos and films"));
     auto* logout = new QPushButton(tr("Sign out"), this);
     logout->setObjectName("link");
+    logout->setToolTip(tr("Signed in as %1").arg(email));
     logout->setCursor(Qt::PointingHandCursor);
     auto* attach = new QPushButton("+", this);
     attach->setToolTip(tr("Send files"));
@@ -41,8 +72,9 @@ ChatPage::ChatPage(ApiClient& api, const QString& deviceId, const QString& email
     header->setContentsMargins(14, 8, 14, 0);
     header->setSpacing(14);
     header->addWidget(m_status);
+    header->addWidget(m_searchField, 1);
     header->addStretch();
-    header->addWidget(account);
+    header->addWidget(m_media);
     header->addWidget(logout);
     auto* footer = new QHBoxLayout;
     footer->setContentsMargins(14, 0, 14, 14);
@@ -52,14 +84,46 @@ ChatPage::ChatPage(ApiClient& api, const QString& deviceId, const QString& email
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addLayout(header);
-    layout->addWidget(m_conversation, 1);
+    layout->addWidget(m_views, 1);
     layout->addWidget(m_error);
     layout->addLayout(footer);
 
     connect(logout, &QPushButton::clicked, this, &ChatPage::logoutRequested);
     connect(attach, &QPushButton::clicked, this, &ChatPage::chooseFiles);
     connect(send, &QPushButton::clicked, m_composer, &Composer::submit);
-    connect(m_composer, &Composer::textSubmitted, &m_session, &ChatSession::sendText);
+    connect(m_composer, &Composer::textSubmitted, this, [this](const QString& text) {
+        showConversation(); // so that the sent message is seen
+        m_session.sendText(text);
+    });
+    connect(m_searchField, &QLineEdit::textChanged, this, [this](const QString& text) {
+        // Going back to the conversation needs no waiting.
+        if (text.trimmed().isEmpty()) {
+            updateSearch();
+        } else {
+            m_searchDelay.start();
+        }
+    });
+    connect(&m_searchDelay, &QTimer::timeout, this, &ChatPage::updateSearch);
+    connect(&m_search, &MessageFinder::found, this, &ChatPage::showFound);
+    connect(&m_search, &MessageFinder::olderFound, m_matches, &ConversationView::prepend);
+    connect(&m_search, &MessageFinder::failed, this, [this](const QString& reason) {
+        m_noMatches->setText(reason);
+        m_views->setCurrentWidget(m_noMatches);
+    });
+    connect(m_matches, &ConversationView::olderWanted, &m_search, &MessageFinder::loadOlder);
+    connect(m_matches, &ConversationView::openRequested, this, &ChatPage::openRequested);
+    connect(m_media, &QPushButton::clicked, this, &ChatPage::toggleGallery);
+    connect(m_gallery, &MediaGallery::openRequested, this, &ChatPage::openRequested);
+    auto* find = new QShortcut(QKeySequence::Find, this);
+    connect(find, &QShortcut::activated, this, [this] {
+        m_searchField->setFocus();
+        m_searchField->selectAll();
+    });
+    auto* leave = new QShortcut(QKeySequence::Cancel, m_searchField, nullptr, nullptr, Qt::WidgetShortcut);
+    connect(leave, &QShortcut::activated, this, [this] {
+        m_searchField->clear();
+        m_composer->setFocus();
+    });
     connect(m_composer, &Composer::filesPasted, this, &ChatPage::sendFiles);
     connect(m_composer, &Composer::imagePasted, this, &ChatPage::sendImage);
 
@@ -81,7 +145,43 @@ void ChatPage::start() {
     m_session.start();
 }
 
+void ChatPage::updateSearch() {
+    m_searchDelay.stop();
+    m_media->setChecked(false);
+    const QString text = m_searchField->text().trimmed();
+    if (text.isEmpty()) {
+        m_search.stop();
+        m_views->setCurrentWidget(m_conversation);
+        m_matches->clear();
+    } else {
+        m_search.start(MessageFinder::byText(text));
+    }
+}
+
+void ChatPage::toggleGallery() {
+    const bool wanted = m_media->isChecked();
+    showConversation();
+    if (!wanted)
+        return;
+    m_media->setChecked(true);
+    m_views->setCurrentWidget(m_gallery);
+    m_gallery->refresh();
+}
+
+void ChatPage::showConversation() {
+    m_searchField->clear();
+    updateSearch();
+}
+
+void ChatPage::showFound(const QList<Message>& messages) {
+    m_matches->clear();
+    m_matches->prepend(messages);
+    m_noMatches->setText(tr("Nothing found for “%1”").arg(m_searchField->text().trimmed()));
+    m_views->setCurrentWidget(messages.isEmpty() ? static_cast<QWidget*>(m_noMatches) : m_matches);
+}
+
 void ChatPage::sendFiles(const QStringList& paths) {
+    showConversation();
     QStringList folders;
     for (const QString& path : paths) {
         if (QFileInfo(path).isDir()) {

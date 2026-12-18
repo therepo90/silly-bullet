@@ -1,6 +1,6 @@
 # 0002. Files go straight to upload-api, in parts
 
-- Status: Accepted
+- Status: Accepted, amended by 0006
 - Date: 2026-12-18
 
 ## Context

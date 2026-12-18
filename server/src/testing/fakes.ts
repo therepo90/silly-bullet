@@ -9,7 +9,7 @@ import type {
   SessionRepository,
 } from '../auth/auth.models.ts';
 import type { ServerConfig } from '../config/config.models.ts';
-import type { Message, MessageRepository, NewMessage, SavedMessage } from '../messages/messages.models.ts';
+import type { HistoryFilter, Message, MessageRepository, NewMessage, SavedMessage } from '../messages/messages.models.ts';
 
 /** Accounts and their sessions: replacing a password ends the sessions, so they live together. */
 export class FakeAccountRepository implements AccountRepository, SessionRepository {
@@ -106,9 +106,12 @@ export class FakeMessageRepository implements MessageRepository {
     return { message: created, created: true };
   }
 
-  public async listBefore(userId: string, before: number | undefined, limit: number): Promise<Message[]> {
+  public async listBefore(userId: string, { before, search, kind }: HistoryFilter, limit: number): Promise<Message[]> {
+    const contains = (text: string): boolean => text.toLowerCase().includes((search ?? '').toLowerCase());
     return this.of(userId)
       .filter(({ id }) => before === undefined || id < before)
+      .filter(({ text, attachment }) => contains(text) || contains(attachment?.name ?? ''))
+      .filter(({ attachment }) => kind === undefined || /^(image|video)\//.test(attachment?.mime ?? ''))
       .slice(-limit);
   }
 

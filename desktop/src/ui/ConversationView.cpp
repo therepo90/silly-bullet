@@ -80,6 +80,17 @@ void ConversationView::append(const Message& message) {
         m_distanceFromBottom += row->sizeHint().height() + m_rows->spacing();
 }
 
+void ConversationView::clear() {
+    // The stretch at the top stays.
+    while (m_rows->count() > 1) {
+        const std::unique_ptr<QLayoutItem> item(m_rows->takeAt(1));
+        item->widget()->hide();
+        item->widget()->deleteLater();
+    }
+    m_outgoing.clear();
+    m_atBottom = true;
+}
+
 void ConversationView::showOutgoing(const Outgoing& outgoing) {
     QWidget*& row = m_outgoing[outgoing.clientId];
     auto* progress = row ? row->findChild<QProgressBar*>() : nullptr;

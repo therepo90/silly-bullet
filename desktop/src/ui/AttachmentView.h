@@ -21,6 +21,10 @@ public:
     AttachmentView(const Attachment& attachment, const FileCache& cache, QNetworkAccessManager& network,
                    QWidget* parent = nullptr);
 
+protected:
+    /// The first paint means the photo has been scrolled into view: only then it is fetched.
+    void paintEvent(QPaintEvent* event) override;
+
 signals:
     void openRequested(const QUrl& file);
     /// The preview arrived and changed the height of the message.
@@ -41,6 +45,7 @@ private:
     QPushButton* m_save;
     QProgressBar* m_progress;
     QLabel* m_error;
+    bool m_previewWanted;
     FileDownload* m_download = nullptr;
     QList<std::function<void(const QString& path)>> m_waiting;
 };

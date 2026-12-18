@@ -11,7 +11,7 @@
 using namespace std::chrono_literals;
 
 namespace {
-constexpr int kPageSize = 50;
+constexpr int kPageSize = 200;
 constexpr auto kHistoryRetry = 3s;
 
 QString newClientId() {

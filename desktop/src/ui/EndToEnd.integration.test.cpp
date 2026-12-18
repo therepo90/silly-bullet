@@ -2,10 +2,12 @@
 // fake. Runs only with SILLYBULLET_E2E_SERVER and SILLYBULLET_E2E_INBOX set (scripts/selftest.sh).
 // SILLYBULLET_E2E_SCREENSHOTS=<folder> keeps pictures.
 #include "ui/AttachmentView.h"
+#include "ui/ChatPage.h"
 #include "ui/Composer.h"
 #include "ui/ConversationView.h"
 #include "ui/MainWindow.h"
 #include "ui/MessageText.h"
+#include "ui/PhotoViewer.h"
 
 #include <QCryptographicHash>
 #include <QDirIterator>
@@ -18,6 +20,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMimeData>
 #include <QNetworkReply>
 #include <QPainter>
@@ -268,6 +271,48 @@ private slots:
         QTest::qWait(100);
         keepScreenshot(*pc, "chat-pc");
         keepScreenshot(*laptop, "chat-laptop");
+
+        // Search: text in another letter case, then a file name, then back to everything
+        auto* search = pc->findChild<ChatPage*>()->findChild<QLineEdit*>();
+        auto* matches = pc->findChild<ConversationView*>("matches");
+        search->setText(QString::fromUtf8("GĘŚLĄ"));
+        QTRY_VERIFY_WITH_TIMEOUT(matches->isVisible(), kTimeoutMs);
+        QTRY_COMPARE(matches->findChildren<MessageText*>().size(), 1);
+        QCOMPARE(matches->findChildren<AttachmentView*>().size(), 0);
+        QTest::qWait(50);
+        keepScreenshot(*pc, "search");
+        search->setText("photo-");
+        QTRY_COMPARE_WITH_TIMEOUT(matches->findChildren<AttachmentView*>().size(), 1, kTimeoutMs);
+        search->setText("100%_nothing");
+        QTRY_VERIFY_WITH_TIMEOUT(!matches->isVisible(), kTimeoutMs);
+        // Shortcuts need the focus a user would have put there.
+        pc->activateWindow();
+        search->setFocus();
+        QTRY_VERIFY(search->hasFocus());
+        QTest::keyClick(search, Qt::Key_Escape);
+        QVERIFY(search->text().isEmpty());
+        QVERIFY(pc->findChild<ConversationView*>("conversation")->isVisible());
+
+        // Gallery on the other computer: newest first, only this account's photo and film; the photo opens
+        // big
+        QTest::mouseClick(button(*laptop, "Media"), Qt::LeftButton);
+        auto* grid = laptop->findChild<QListWidget*>();
+        QTRY_COMPARE_WITH_TIMEOUT(grid->count(), 2, kTimeoutMs);
+        QVERIFY(grid->item(0)->text().contains(filmName));
+        QTRY_VERIFY_WITH_TIMEOUT(!grid->item(1)->icon().isNull(), kTimeoutMs);
+        keepScreenshot(*laptop, "gallery");
+        QTest::mouseClick(grid->viewport(), Qt::LeftButton, {}, grid->visualItemRect(grid->item(1)).center());
+        auto* viewer = laptop->findChild<PhotoViewer*>();
+        QTRY_VERIFY(viewer->isVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(
+            std::ranges::any_of(viewer->findChildren<QLabel*>(),
+                                [](const QLabel* label) { return !label->pixmap().isNull(); }),
+            kTimeoutMs);
+        keepScreenshot(*laptop, "photo");
+        QTest::mouseClick(button(*laptop, "Back"), Qt::LeftButton);
+        QTRY_VERIFY(grid->isVisible());
+        QTest::mouseClick(button(*laptop, "Media"), Qt::LeftButton);
+        QVERIFY(laptop->findChild<ConversationView*>("conversation")->isVisible());
 
         // A new window of the same account finds the history; signing out ends at the login.
         const auto third = createWindow("Third");

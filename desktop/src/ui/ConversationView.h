@@ -20,6 +20,7 @@ public:
 
     void prepend(const QList<Message>& messages);
     void append(const Message& message);
+    void clear();
     void showOutgoing(const Outgoing& outgoing);
     void removeOutgoing(const QString& clientId);
 

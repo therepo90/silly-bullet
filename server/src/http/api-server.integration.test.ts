@@ -208,6 +208,7 @@ describe('ApiServer', () => {
     const grant = (await (await request('/api/upload-token', await register(), {})).json()) as Record<string, string>;
     const { payload } = await jwtVerify(grant['token'] ?? '', new TextEncoder().encode(CONFIG.uploadApi.jwtSecret));
     assert.equal(payload['clientId'], CONFIG.uploadApi.clientId);
+    assert.equal(payload['folder'], `sillybullet/${ALICE}`);
     assert.equal(grant['uploadUrl'], 'http://files.test/upload');
   });
 
@@ -229,6 +230,28 @@ describe('ApiServer', () => {
       assert.deepEqual([...older, ...newest].map(({ text }) => text), ['1', '2', '3', '4']);
     });
 
+    it('finds messages by text and by file name, page by page', async () => {
+      const token = await register();
+      for (const text of ['Buy MILK', 'nothing', 'milk again']) await send(token, text);
+      const attachment = { name: 'milk.png', mime: 'image/png', size: 1, sha256: 'a'.repeat(64), parts: [{ fileId: 'x', size: 1 }] };
+      await request('/api/messages', token, { clientId: randomUUID(), attachment });
+      const newest = await history(token, '?search=milk&limit=2');
+      const older = await history(token, `?search=milk&limit=2&before=${newest[0]?.id}`);
+      assert.deepEqual(newest.map((message) => message.attachment?.name ?? message.text), ['milk again', 'milk.png']);
+      assert.deepEqual(older.map(({ text }) => text), ['Buy MILK']);
+    });
+
+    it('lists only photos and films for the gallery', async () => {
+      const token = await register();
+      await send(token, 'text');
+      for (const [name, mime] of [['a.png', 'image/png'], ['b.pdf', 'application/pdf'], ['c.mp4', 'video/mp4']]) {
+        const attachment = { name, mime, size: 1, sha256: 'a'.repeat(64), parts: [{ fileId: 'x', size: 1 }] };
+        await request('/api/messages', token, { clientId: randomUUID(), attachment });
+      }
+      const media = await history(token, '?kind=media');
+      assert.deepEqual(media.map(({ attachment }) => attachment?.name), ['a.png', 'c.mp4']);
+    });
+
     it('keeps the messages of other users apart', async () => {
       await send(await register('alice@example.com'), 'secret');
       assert.deepEqual(await history(await register('bob@example.com')), []);
@@ -242,7 +265,7 @@ describe('ApiServer', () => {
         sha256: 'a'.repeat(64),
         parts: [
           { fileId: 'one.bin', size: 2 },
-          { fileId: 'two.bin', size: 1 },
+          { fileId: 'sillybullet/alice+x@example.com/two.bin', size: 1 },
         ],
       };
       const token = await register();
@@ -250,7 +273,7 @@ describe('ApiServer', () => {
       const [message] = await history(token);
       assert.deepEqual(
         message?.attachment?.parts.map(({ url }) => url),
-        ['http://files.test/file/one.bin', 'http://files.test/file/two.bin'],
+        ['http://files.test/file/one.bin', 'http://files.test/file/sillybullet%2Falice%2Bx%40example.com%2Ftwo.bin'],
       );
     });
 

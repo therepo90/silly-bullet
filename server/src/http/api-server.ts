@@ -118,13 +118,13 @@ export class ApiServer {
     });
 
     app.post('/api/upload-token', async (request, response) => {
-      await this.sessions.authenticate(request.headers.authorization);
-      response.json(await this.uploadTokens.issue());
+      const { user } = await this.sessions.authenticate(request.headers.authorization);
+      response.json(await this.uploadTokens.issue(user));
     });
     app.get('/api/messages', async (request, response) => {
       const session = await this.sessions.authenticate(request.headers.authorization);
-      const { before, limit } = historySchema.parse(request.query);
-      response.json({ messages: await this.messages.history(session, before, limit) });
+      const { limit, ...filter } = historySchema.parse(request.query);
+      response.json({ messages: await this.messages.history(session, filter, limit) });
     });
     app.post('/api/messages', async (request, response) => {
       const session = await this.sessions.authenticate(request.headers.authorization);

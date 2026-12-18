@@ -17,8 +17,35 @@ using namespace std::chrono_literals;
 
 namespace {
 constexpr auto kStalled = 60s;
-// upload-api requires an extension; the real name travels in the message.
-constexpr auto kPartDisposition = "form-data; name=\"file\"; filename=\"sillybullet-part.bin\"";
+constexpr auto kBinary = "application/octet-stream";
+constexpr qsizetype kMaxExtension = 10;
+
+/// What upload-api, and so MinIO's browser, is told about the uploaded bytes. Never the real name: it would
+/// be in an address anyone can open.
+struct StoredAs {
+    QString fileName;
+    QString type;
+};
+
+/// A piece of a bigger file cannot be shown by anything.
+StoredAs storedPart() {
+    return {.fileName = "sillybullet-part.bin", .type = kBinary};
+}
+
+StoredAs storedWhole(const Attachment& attachment) {
+    const QString extension = QFileInfo(attachment.name).suffix().toLower();
+    const bool plain = !extension.isEmpty() && extension.size() <= kMaxExtension &&
+                       std::ranges::all_of(extension, [](QChar c) {
+                           return (c >= u'a' && c <= u'z') || (c >= u'0' && c <= u'9');
+                       });
+    // Only types that are safe to open from upload-api's address: a page or an SVG could run scripts there.
+    const QString& mime = attachment.mime;
+    const bool media = mime.startsWith(u"image/") || mime.startsWith(u"video/") || mime.startsWith(u"audio/");
+    const bool viewable = (media && !mime.startsWith(u"image/svg")) || mime == u"application/pdf";
+    return {.fileName = "sillybullet." + (plain ? extension : QString("bin")),
+            .type = viewable ? mime : kBinary};
+}
+
 } // namespace
 
 FileUpload::FileUpload(ApiClient& api, QString path, TransferOptions options, QObject* parent)
@@ -85,9 +112,14 @@ void FileUpload::readPart(const Grant& grant, qint64 partBytes) {
 }
 
 void FileUpload::sendPart(const Grant& grant) {
+    if (!m_part)
+        return;
+    const bool whole = m_part->size() == m_attachment.size;
+    const StoredAs stored = whole ? storedWhole(m_attachment) : storedPart();
     QHttpPart file;
-    file.setHeader(QNetworkRequest::ContentDispositionHeader, kPartDisposition);
-    file.setHeader(QNetworkRequest::ContentTypeHeader, "application/octet-stream");
+    file.setHeader(QNetworkRequest::ContentDispositionHeader,
+                   QString("form-data; name=\"file\"; filename=\"%1\"").arg(stored.fileName));
+    file.setHeader(QNetworkRequest::ContentTypeHeader, stored.type);
     file.setBody(*m_part);
     auto* form = new QHttpMultiPart(QHttpMultiPart::FormDataType);
     form->append(file);

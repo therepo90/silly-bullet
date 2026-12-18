@@ -1,7 +1,8 @@
 import { inject, injectable } from 'inversify';
 import type { Database } from '../db/database.ts';
 import { TYPES } from '../types.ts';
-import type { Attachment, Message, MessageRepository, NewMessage, SavedMessage } from './messages.models.ts';
+import { HISTORY_KIND } from './messages.models.ts';
+import type { Attachment, HistoryFilter, Message, MessageRepository, NewMessage, SavedMessage } from './messages.models.ts';
 
 interface MessageRow {
   readonly id: string; // bigint arrives as text
@@ -12,6 +13,9 @@ interface MessageRow {
   readonly attachment: Attachment | null;
   readonly created_at: Date;
 }
+
+// Characters with a meaning in LIKE patterns
+const LIKE_SPECIAL = /[\\%_]/g;
 
 const COLUMNS = 'id, client_id, device_id, device_name, body, attachment, created_at';
 
@@ -48,12 +52,16 @@ export class PostgresMessageRepository implements MessageRepository {
     return { message: PostgresMessageRepository.toMessage(existing), created: false };
   }
 
-  public async listBefore(userId: string, before: number | undefined, limit: number): Promise<Message[]> {
+  public async listBefore(userId: string, filter: HistoryFilter, limit: number): Promise<Message[]> {
+    const pattern = filter.search === undefined ? null : `%${filter.search.replace(LIKE_SPECIAL, '\\$&')}%`;
     const rows = await this.database.query<MessageRow>(
       `select ${COLUMNS} from messages
-       where user_id = $1 and ($2::bigint is null or id < $2)
+       where user_id = $1
+         and ($2::bigint is null or id < $2)
+         and ($4::text is null or body ilike $4 or attachment->>'name' ilike $4)
+         and (not $5 or attachment->>'mime' like 'image/%' or attachment->>'mime' like 'video/%')
        order by id desc limit $3`,
-      [userId, before ?? null, limit],
+      [userId, filter.before ?? null, limit, pattern, filter.kind === HISTORY_KIND.Media],
     );
     return rows.map(PostgresMessageRepository.toMessage).reverse();
   }

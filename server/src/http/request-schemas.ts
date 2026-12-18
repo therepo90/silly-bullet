@@ -1,12 +1,14 @@
 import { z } from 'zod';
+import { HISTORY_KIND } from '../messages/messages.models.ts';
 
 const MAX_TEXT_LENGTH = 100_000;
 const MAX_PARTS = 5_000;
 const MAX_PAGE = 200;
 const DEFAULT_PAGE = 50;
+const MAX_SEARCH_LENGTH = 200;
 
-// Characters upload-api itself allows in a file id.
-const FILE_ID = /^[A-Za-z0-9._-]+$/;
+// What upload-api makes: folders and a name of these characters, none of them starting with a dot.
+const FILE_ID = /^(?:[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const CODE = /^\d{8}$/;
 const MIN_PASSWORD_LENGTH = 10;
@@ -21,7 +23,7 @@ const attachment = z
     size,
     sha256: z.string().regex(SHA256_HEX),
     parts: z
-      .array(z.object({ fileId: z.string().max(300).regex(FILE_ID), size }))
+      .array(z.object({ fileId: z.string().max(500).regex(FILE_ID), size }))
       .min(1)
       .max(MAX_PARTS),
   })
@@ -54,6 +56,8 @@ export const newMessageSchema = z
 
 export const historySchema = z.object({
   before: z.coerce.number().int().positive().optional(),
+  kind: z.enum(HISTORY_KIND).optional(),
+  search: z.string().trim().min(1).max(MAX_SEARCH_LENGTH).optional(),
   limit: z.coerce.number().int().positive().max(MAX_PAGE).default(DEFAULT_PAGE),
 });
 

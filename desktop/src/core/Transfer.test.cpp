@@ -46,11 +46,13 @@ class TransferTest final : public QObject {
     /// What upload-api holds, by file id.
     QHash<QString, QByteArray> m_stored;
     QByteArrayList m_headers;
+    /// What each upload says about its file.
+    QByteArrayList m_partHeaders;
     int m_failuresLeft = 0;
     std::unique_ptr<FakeHttpServer> m_server;
 
-    QString writeFile(const QByteArray& bytes) {
-        QFile file(m_folder.filePath("film.mp4"));
+    QString writeFile(const QByteArray& bytes, const QString& name = "film.mp4") {
+        QFile file(m_folder.filePath(name));
         if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size())
             qFatal("Cannot write a test file");
         return file.fileName();
@@ -68,6 +70,7 @@ class TransferTest final : public QObject {
         }
         if (request.url.path() == u"/upload") {
             m_headers.append(request.headers);
+            m_partHeaders.append(request.body.first(request.body.indexOf("\r\n\r\n")));
             const QString id = QString("part%1.bin").arg(m_stored.size());
             m_stored[id] = uploadedBytes(request);
             return {.body = json({{"id", id}, {"size", m_stored[id].size()}})};
@@ -89,6 +92,7 @@ private slots:
     void init() {
         m_stored.clear();
         m_headers.clear();
+        m_partHeaders.clear();
         m_failuresLeft = 0;
         m_server =
             std::make_unique<FakeHttpServer>([this](const FakeRequest& request) { return handle(request); });
@@ -122,6 +126,38 @@ private slots:
         QCOMPARE(attachment.mime, "video/mp4");
         QVERIFY(m_headers[0].contains("Bearer upload-token"));
         QVERIFY(!m_headers[0].contains("session-token"));
+    }
+
+    void storesWholeFilesUnderTheirTypeAndPartsWithout_data() {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<int>("size");
+        QTest::addColumn<QByteArray>("storedName");
+        QTest::addColumn<QByteArray>("type");
+        const QByteArray binary = "application/octet-stream";
+        QTest::newRow("photo") << "My photo.JPG" << 10 << QByteArray("sillybullet.jpg")
+                               << QByteArray("image/jpeg");
+        QTest::newRow("film") << "film.mp4" << 10 << QByteArray("sillybullet.mp4") << QByteArray("video/mp4");
+        QTest::newRow("film in parts") << "film.mp4" << 1001 << QByteArray("sillybullet-part.bin") << binary;
+        // Pages and scripts would run on upload-api's address if a browser knew their type.
+        QTest::newRow("page") << "page.html" << 10 << QByteArray("sillybullet.html") << binary;
+        QTest::newRow("picture with scripts") << "icon.svg" << 10 << QByteArray("sillybullet.svg") << binary;
+        QTest::newRow("no extension") << "README" << 10 << QByteArray("sillybullet.bin") << binary;
+        QTest::newRow("odd extension")
+            << QString::fromUtf8("a.zażółć") << 10 << QByteArray("sillybullet.bin") << binary;
+    }
+    void storesWholeFilesUnderTheirTypeAndPartsWithout() {
+        QFETCH(QString, name);
+        QFETCH(int, size);
+        QFETCH(QByteArray, storedName);
+        QFETCH(QByteArray, type);
+        ApiClient api(m_server->url());
+        FileUpload upload(api, writeFile(sampleBytes(size), name), kFast);
+        QSignalSpy finished(&upload, &FileUpload::finished);
+        upload.start();
+        QVERIFY(finished.wait());
+        QVERIFY2(m_partHeaders[0].contains("filename=\"" + storedName + "\""), m_partHeaders[0]);
+        QVERIFY2(m_partHeaders[0].contains("content-type: " + type), m_partHeaders[0]);
+        QCOMPARE(finished[0][0].value<Attachment>().name, name);
     }
 
     void uploadSurvivesPassingFailures() {

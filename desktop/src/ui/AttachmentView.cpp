@@ -2,9 +2,9 @@
 
 #include "core/FileCache.h"
 #include "core/FileDownload.h"
+#include "ui/ImageFile.h"
 
 #include <QFileDialog>
-#include <QImageReader>
 #include <QLabel>
 #include <QLocale>
 #include <QProgressBar>
@@ -19,23 +19,15 @@ constexpr int kPreviewSide = 340;
 constexpr int kProgressSteps = 1000;
 constexpr qint64 kMaxAutomaticDownload = 30'000'000;
 
-QImage readPreview(const QString& path, int side) {
-    QImageReader reader(path);
-    reader.setAutoTransform(true); // phone photos are stored rotated
-    const QSize size = reader.size();
-    if (size.isValid() && (size.width() > side || size.height() > side)) {
-        reader.setScaledSize(size.scaled(side, side, Qt::KeepAspectRatio));
-    }
-    return reader.read();
-}
-
 } // namespace
 
 AttachmentView::AttachmentView(const Attachment& attachment, const FileCache& cache,
                                QNetworkAccessManager& network, QWidget* parent)
     : QWidget(parent), m_attachment(attachment), m_cache(cache), m_network(network),
       m_kind(FileCache::kindOf(attachment.name)), m_preview(new QPushButton(this)),
-      m_save(new QPushButton(this)), m_progress(new QProgressBar(this)), m_error(new QLabel(this)) {
+      m_save(new QPushButton(this)), m_progress(new QProgressBar(this)), m_error(new QLabel(this)),
+      m_previewWanted(m_kind == MediaKind::Image &&
+                      (attachment.size <= kMaxAutomaticDownload || cache.contains(attachment))) {
     const QString shortName = fontMetrics().elidedText(attachment.name, Qt::ElideMiddle, kPreviewSide - 60);
     m_preview->setObjectName("media");
     m_preview->setText(m_kind == MediaKind::Video ? QString("▶  %1").arg(shortName) : shortName);
@@ -62,11 +54,15 @@ AttachmentView::AttachmentView(const Attachment& attachment, const FileCache& ca
     connect(m_preview, &QPushButton::clicked, this,
             [this] { m_kind == MediaKind::File ? saveAs() : open(); });
     connect(m_save, &QPushButton::clicked, this, &AttachmentView::saveAs);
+}
 
-    if (m_kind == MediaKind::Image &&
-        (attachment.size <= kMaxAutomaticDownload || cache.contains(attachment))) {
-        withFile([this](const QString& path) { showPreview(path); });
-    }
+void AttachmentView::paintEvent(QPaintEvent* event) {
+    QWidget::paintEvent(event);
+    if (!std::exchange(m_previewWanted, false))
+        return;
+    // Not from within painting, which must not change the layout.
+    QMetaObject::invokeMethod(
+        this, [this] { withFile([this](const QString& path) { showPreview(path); }); }, Qt::QueuedConnection);
 }
 
 void AttachmentView::withFile(std::function<void(const QString&)> then) {
@@ -108,7 +104,7 @@ void AttachmentView::withFile(std::function<void(const QString&)> then) {
 
 void AttachmentView::showPreview(const QString& path) {
     const qreal ratio = devicePixelRatioF();
-    QtConcurrent::run(readPreview, path, qRound(kPreviewSide * ratio))
+    QtConcurrent::run(&ImageFile::readFitting, path, qRound(kPreviewSide * ratio))
         .then(this, [this, ratio](const QImage& image) {
             if (image.isNull())
                 return; // a format Qt cannot read, e.g. HEIC: stays a named file

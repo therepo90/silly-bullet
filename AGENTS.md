@@ -32,23 +32,29 @@ PowerShell run scripts with `& 'C:\Program Files\Git\bin\bash.exe' --noprofile -
 | `server/src/messages` | `MessageService` (save, history, `follow` for the live stream), `MessageHub` (in-process, so **one instance only**) |
 | `server/src/uploads` | `UploadTokenService`: the JWT upload-api expects, as `tmp-file-token` in resume-stuff |
 | `server/src/dev` | `FakeMailer` with an inbox to read; not in the production build |
-| `desktop/src/core` | `ApiClient`, `AccountClient`, `EventStream` (SSE, reconnects), `ChatSession` (history, sending, retries), `FileUpload`/`FileDownload` (parts, SHA-256), `FileCache` |
+| `desktop/src/core` | `ApiClient`, `AccountClient`, `EventStream` (SSE, reconnects), `ChatSession` (history, sending, retries), `MessageFinder` (search and gallery, paged by the server), `FileUpload`/`FileDownload` (parts, SHA-256), `FileCache` |
 | `desktop/src/platform` | `TokenStore`: Credential Manager / Keychain |
-| `desktop/src/ui` | `MainWindow` → `LoginPage` / `ChatPage` → `ConversationView`, `Composer`, `AttachmentView`, `MessageText`; `Theme` (style sheet, icon) |
+| `desktop/src/ui` | `MainWindow` → `LoginPage` / `ChatPage` → `ConversationView`, `Composer`, `AttachmentView`, `MessageText`, `MediaGallery` → `PhotoViewer`; `Theme` (style sheet, icon) |
 
 API: `POST /auth/register|verify|login|logout|password-reset/request|password-reset`, `POST /api/upload-token`,
-`GET|POST /api/messages`, `GET /api/events?after=<id>` (SSE). A message's `clientId` makes sending idempotent.
+`GET|POST /api/messages` (`?search=&kind=media&before=&limit=`), `GET /api/events?after=<id>` (SSE). A message's `clientId` makes sending idempotent.
 
 ## Gotchas
 
 - **upload-api**: refuses files over 50 MB (hence parts), needs a file extension, ignores `Range`, deduplicates by MD5,
   returns the id as `id` (not `filename`, as the code in resume-stuff assumes). It does not start on Node 25+
   (`SlowBuffer`), so `scripts/upload-api.sh` uses Node 22 from nvm and overrides its env instead of reading its `.env`.
+- The upload token carries `folder` (`sillybullet/<e-mail>`), which upload-api puts before the file id; ids therefore contain
+  `/` and `@` and are one encoded path segment in addresses (`%2F`, `%40`).
+- Files sent in one piece are stored as `sillybullet-<uuid>.<extension>` with their type, for previews in MinIO; parts as
+  `sillybullet-part-<uuid>.bin`. HTML, SVG and other types a browser could run go as `application/octet-stream`.
 - What opens a file is decided by its **extension**, never by the sender's MIME type (`FileCache::kindOf`); only
   pictures and films are opened, everything else can only be saved.
 - The session token must never go to upload-api; transfers use `ApiClient::network()` without it.
 - `QTRY_*`/`qWait` sleep between event rounds and starve uploads (about 1 MB/s): wait for transfers in a real event loop.
 - `QTextEdit` re-lays out its document to the widget's width on every change: measure on a clone (`MessageText`).
+- Photos are fetched on first paint (`AttachmentView::paintEvent`) or when their tile is visible (`MediaGallery`).
+- Test logs: `desktop/build/windows/tests/<Test>.txt`.
 - A simulated drop needs a `QDragEnterEvent` first.
 - AddressSanitizer is used in Debug builds only when Visual Studio has that component; it is not installed here.
 - After changing `Theme::appIcon`, run `build/windows/tools/Debug/sillybullet-icon-export.exe assets/sillybullet.ico`.

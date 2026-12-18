@@ -2,6 +2,21 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), newest first.
 
+## 2026-12-18 – feat: search, media gallery and a folder per account
+
+### Added
+
+- Search at the top of the chat (Ctrl+F, Esc to leave): finds messages by text and files by name in the whole history.
+- Media: a gallery of all photos and films. A click shows a photo big; ← and → go through them, Esc goes back.
+
+### Changed
+
+- In MinIO the files of every account are in their own folder, `sillybullet/<e-mail>/`.
+- The chat loads the last 200 messages, and 200 older ones whenever you scroll to the top. Photos are downloaded only
+  when they come into view.
+- Photos, films, sounds and PDFs up to 45 MB keep their type in MinIO, so its browser can preview them. Bigger files are
+  still stored as `.bin` parts. Files sent before stay as they are.
+
 ## 2026-12-18 – feat: own database schema and CapRover deployment
 
 ### Changed

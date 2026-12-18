@@ -29,6 +29,10 @@ QPlainTextEdit, QLineEdit { background: #1d2025; border: 1px solid #30353d; bord
 QPlainTextEdit:focus, QLineEdit:focus { border-color: #5fd38d; }
 QFrame QProgressBar, QFrame#ownBubble QProgressBar { background: #14161a; border: none; border-radius: 3px; max-height: 6px; }
 QProgressBar::chunk { background: #5fd38d; border-radius: 3px; }
+QListWidget#gallery { border: none; outline: none; padding: 10px; }
+QListWidget#gallery::item { background: #1d2025; border: 2px solid transparent; color: #9aa0a6; }
+QListWidget#gallery::item:hover, QListWidget#gallery::item:selected { border-color: #5fd38d; }
+QPushButton#link:checked { color: #ffffff; font-weight: 600; }
 QScrollArea { border: none; }
 QScrollBar:vertical { background: transparent; width: 10px; }
 QScrollBar::handle:vertical { background: #3a3f48; border-radius: 5px; min-height: 30px; }
