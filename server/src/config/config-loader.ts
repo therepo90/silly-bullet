@@ -21,6 +21,16 @@ const milliseconds = z.coerce.number().int().nonnegative();
 
 const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(0).max(65535).default(4100),
+  // Where Capacitor serves the mobile app from: Android and iOS.
+  CORS_ORIGINS: z
+    .string()
+    .default('https://localhost,capacitor://localhost')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter((origin) => origin !== ''),
+    ),
   DATABASE_URL: z.string().min(1),
   DATABASE_SCHEMA: z.string().regex(SCHEMA_NAME).default('silly_bullet'),
   ALLOWED_EMAILS: z
@@ -58,6 +68,7 @@ export class ConfigLoader {
     const env = parsed.data;
     return Object.freeze({
       port: env.PORT,
+      corsOrigins: Object.freeze(env.CORS_ORIGINS),
       databaseUrl: env.DATABASE_URL,
       databaseSchema: env.DATABASE_SCHEMA,
       allowedEmails: Object.freeze(env.ALLOWED_EMAILS),

@@ -17,6 +17,8 @@ export interface UploadApiConfig {
 
 export interface ServerConfig {
   readonly port: number;
+  /** Web pages that may call the API: the mobile app runs in a WebView, so it is one. */
+  readonly corsOrigins: readonly string[];
   readonly databaseUrl: string;
   /** Created when missing; keeps our tables apart in a shared database. */
   readonly databaseSchema: string;

@@ -128,6 +128,7 @@ export class FakeMessageRepository implements MessageRepository {
 
 export const testConfig = (overrides: Partial<ServerConfig> = {}): ServerConfig => ({
   port: 0,
+  corsOrigins: ['https://localhost'],
   databaseUrl: 'postgres://unused',
   databaseSchema: 'silly_bullet',
   allowedEmails: ['alice@example.com', 'bob@example.com'],

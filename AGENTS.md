@@ -2,7 +2,7 @@
 
 Pushbullet clone: every account has one conversation shared by its devices. `desktop/` is C++20 + Qt 6 Widgets,
 `server/` is Node 26 + TypeScript + Postgres for CapRover, files live in the owner's **upload-api**
-(`projects/upload-api`, a separate project: do not change it). A mobile app comes later and will use the same API.
+(`projects/upload-api`, a separate project: do not change it). The mobile app (`projects/claude/sillybullet-mobile`, Capacitor) uses the same API; its WebView needs `CORS_ORIGINS`.
 The interface must stay dead simple: a login, then a chat. Decisions: [docs/adr](docs/adr/README.md).
 
 ## Build, test, run

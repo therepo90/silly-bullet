@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import cors from 'cors';
 import express from 'express';
 import type { Express, NextFunction, Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -28,6 +29,7 @@ import {
 } from './request-schemas.ts';
 
 const JSON_LIMIT = '2mb';
+const PREFLIGHT_CACHE_SECONDS = 600;
 const EVENTS_PATH = '/api/events';
 const MESSAGE_KIND = { Text: 'text', File: 'file' } as const;
 
@@ -67,6 +69,8 @@ export class ApiServer {
     app.disable('x-powered-by');
     app.set('trust proxy', 1); // CapRover's nginx; otherwise everybody would share one rate limit
     app.use((request, response, next) => this.logRequest(request, response, next));
+    // Safe without cookies: a page still needs the session token, which only the app has.
+    app.use(cors({ origin: [...this.config.corsOrigins], maxAge: PREFLIGHT_CACHE_SECONDS }));
     app.use(express.json({ limit: JSON_LIMIT }));
 
     app.get('/', (_request, response) => {

@@ -191,6 +191,19 @@ describe('ApiServer', () => {
     });
   });
 
+  it('lets the mobile app call it, but no other web page', async () => {
+    const preflight = (origin: string): Promise<Response> =>
+      fetch(`${baseUrl}/api/messages`, {
+        method: 'OPTIONS',
+        headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization' },
+      });
+    const app = await preflight('https://localhost');
+    const other = await preflight('https://evil.example');
+    assert.equal(app.headers.get('access-control-allow-origin'), 'https://localhost');
+    assert.equal(app.headers.get('access-control-allow-headers'), 'authorization');
+    assert.equal(other.headers.get('access-control-allow-origin'), null);
+  });
+
   it('refuses every API address without a session', async () => {
     const statuses = await Promise.all([
       request('/api/messages'),

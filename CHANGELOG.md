@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), newest first.
 
+## 2026-12-18 – feat: accept the mobile app
+
+### Added
+
+- The server accepts the mobile app (project `sillybullet-mobile`).
+
 ## 2026-12-18 – feat: search, media gallery and a folder per account
 
 ### Added
