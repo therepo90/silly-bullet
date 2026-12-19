@@ -11,6 +11,8 @@ export const TYPES = {
   SessionService: Symbol.for('SessionService'),
   MessageHub: Symbol.for('MessageHub'),
   MessageService: Symbol.for('MessageService'),
+  PushSender: Symbol.for('PushSender'),
+  PushService: Symbol.for('PushService'),
   UploadTokenService: Symbol.for('UploadTokenService'),
   Metrics: Symbol.for('Metrics'),
   ApiServer: Symbol.for('ApiServer'),

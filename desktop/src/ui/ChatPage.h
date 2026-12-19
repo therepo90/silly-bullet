@@ -44,6 +44,12 @@ private:
     void updateSearch();
     void showFound(const QList<Message>& messages);
     void toggleGallery();
+    /// Puts the text into the composer, which then saves instead of sending.
+    void beginEdit(const Message& message);
+    /// Gives back what was being written before.
+    void endEdit();
+    void askToDelete(const Message& message);
+    void showError(const QString& text);
     /// Leaves the search and the gallery.
     void showConversation();
 
@@ -56,6 +62,9 @@ private:
     QTemporaryDir m_pasted;
     QLabel* m_status;
     QLabel* m_error;
+    QWidget* m_editBar;
+    std::optional<Message> m_edited;
+    QString m_draft;
     QLineEdit* m_searchField;
     QStackedWidget* m_views;
     ConversationView* m_conversation;

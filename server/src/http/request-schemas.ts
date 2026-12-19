@@ -61,6 +61,10 @@ export const historySchema = z.object({
   limit: z.coerce.number().int().positive().max(MAX_PAGE).default(DEFAULT_PAGE),
 });
 
-export const eventsSchema = z.object({
-  after: z.coerce.number().int().nonnegative(),
-});
+const position = z.coerce.number().int().nonnegative();
+export const eventsSchema = z.union([z.object({ since: position }), z.object({ after: position })]);
+
+export const messageIdSchema = z.object({ id: z.coerce.number().int().positive() });
+export const editSchema = z.object({ text: z.string().max(MAX_TEXT_LENGTH) });
+/** Null: this phone wants no notifications any more. */
+export const pushTokenSchema = z.object({ token: z.string().min(1).max(4096).nullable() });

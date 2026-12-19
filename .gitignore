@@ -5,6 +5,7 @@ deps/
 logs/
 .env
 caprover/
+HANDOFF.md
 .vs/
 .idea/
 *.user

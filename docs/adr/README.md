@@ -11,3 +11,5 @@ rewritten; mark them `Superseded by NNNN` or `Amended by NNNN`.
 | [0004](0004-accounts-with-email-and-password.md) | Accounts with e-mail and password, confirmed by a mailed code | Accepted |
 | [0005](0005-own-schema-in-a-shared-database.md) | Own schema in a shared database | Accepted |
 | [0006](0006-folder-per-account.md) | A folder per account in upload-api | Accepted |
+| [0007](0007-edits-and-deletions-by-revision.md) | Edits and deletions by revision | Accepted |
+| [0008](0008-push-to-phones.md) | Push to phones through Firebase | Accepted |

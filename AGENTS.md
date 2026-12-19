@@ -11,7 +11,7 @@ The interface must stay dead simple: a login, then a chat. Decisions: [docs/adr]
 [README.md](README.md). From PowerShell:
 
 ```powershell
-$root = 'C:\Users\Repo\projects\claude\sillybullet'
+$root = (Get-Location).Path # the root of this repository
 npm run typecheck --prefix "$root\server"; npm test --prefix "$root\server"
 cmake -S "$root\desktop" --preset windows
 cmake --build "$root\desktop\build\windows" --config Debug --parallel
@@ -29,15 +29,17 @@ PowerShell run scripts with `& 'C:\Program Files\Git\bin\bash.exe' --noprofile -
 | --- | --- |
 | `server/src/auth` | `AccountService` (register, confirm by mailed code, sign in, reset), `PasswordHasher` (scrypt), `SessionService` (hashed random tokens) |
 | `server/src/mail` | `HttpMailer`: the owner's `mailer` service |
-| `server/src/messages` | `MessageService` (save, history, `follow` for the live stream), `MessageHub` (in-process, so **one instance only**) |
+| `server/src/messages` | `MessageService` (save, edit, remove, history, `follow` for the live stream by revision), `MessageHub` (in-process, so **one instance only**) |
+| `server/src/push` | `PushService` (whom to notify), `FcmPushSender`; off without `FIREBASE_SERVICE_ACCOUNT` |
 | `server/src/uploads` | `UploadTokenService`: the JWT upload-api expects, as `tmp-file-token` in resume-stuff |
 | `server/src/dev` | `FakeMailer` with an inbox to read; not in the production build |
 | `desktop/src/core` | `ApiClient`, `AccountClient`, `EventStream` (SSE, reconnects), `ChatSession` (history, sending, retries), `MessageFinder` (search and gallery, paged by the server), `FileUpload`/`FileDownload` (parts, SHA-256), `FileCache` |
 | `desktop/src/platform` | `TokenStore`: Credential Manager / Keychain |
-| `desktop/src/ui` | `MainWindow` → `LoginPage` / `ChatPage` → `ConversationView`, `Composer`, `AttachmentView`, `MessageText`, `MediaGallery` → `PhotoViewer`; `Theme` (style sheet, icon) |
+| `desktop/src/ui` | `MainWindow` → `LoginPage` / `ChatPage` → `ConversationView`, `Composer`, `MessageRow` (bubble with its ⋯ menu), `AttachmentView`, `MessageText`, `MediaGallery` → `PhotoViewer`; `Theme` (style sheet, icon) |
 
 API: `POST /auth/register|verify|login|logout|password-reset/request|password-reset`, `POST /api/upload-token`,
-`GET|POST /api/messages` (`?search=&kind=media&before=&limit=`), `GET /api/events?after=<id>` (SSE). A message's `clientId` makes sending idempotent.
+`GET|POST /api/messages` (`?search=&kind=media&before=&limit=`), `PATCH|DELETE /api/messages/<id>`,
+`POST /api/push-token`, `GET /api/events?since=<revision>` (SSE; `?after=<id>` for old apps). A message's `clientId` makes sending idempotent.
 
 ## Gotchas
 
@@ -57,9 +59,10 @@ API: `POST /auth/register|verify|login|logout|password-reset/request|password-re
 - Test logs: `desktop/build/windows/tests/<Test>.txt`.
 - A simulated drop needs a `QDragEnterEvent` first.
 - AddressSanitizer is used in Debug builds only when Visual Studio has that component; it is not installed here.
-- After changing `Theme::appIcon`, run `build/windows/tools/Debug/sillybullet-icon-export.exe assets/sillybullet.ico`.
+- After changing `Theme::appIcon`, run `build/windows/tools/Debug/sillybullet-icon-export.exe assets/sillybullet.ico <mobile>/assets/icon.png <mobile>/assets/mark.png`,
+  then `npm run icons` in the mobile project.
 
 ## Not done or not verified
 
-macOS (the code is there, never built), deployment to CapRover, deleting messages, film
+macOS (the code is there, never built), deleting files (upload-api cannot), film
 thumbnails, installer and code signing, mobile app.

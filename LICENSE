@@ -1,0 +1,18 @@
+SillyBullet
+Copyright (c) 2026 RepoGamesStudio (https://therepo90.github.io). All rights reserved.
+
+This repository is published so that its source code can be viewed. Viewing it does not grant you any license.
+
+Without the prior written permission of RepoGamesStudio you may not use, copy, modify, merge, publish, distribute,
+sublicense, sell, or create works derived from this software or any part of it, in source or binary form, for any
+purpose. The only exceptions are the actions that the terms of service of the platform hosting this repository
+(GitHub) require you to be allowed, such as viewing the code and forking it on that platform.
+
+To ask for permission, contact RepoGamesStudio through https://therepo90.github.io.
+
+Third-party components are not covered by this notice and remain under their own licenses: Qt (GNU LGPL v3) and the npm packages listed in server/package.json.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

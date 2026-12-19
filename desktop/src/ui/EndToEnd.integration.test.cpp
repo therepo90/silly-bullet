@@ -6,6 +6,7 @@
 #include "ui/Composer.h"
 #include "ui/ConversationView.h"
 #include "ui/MainWindow.h"
+#include "ui/MessageRow.h"
 #include "ui/MessageText.h"
 #include "ui/PhotoViewer.h"
 
@@ -21,6 +22,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QNetworkReply>
 #include <QPainter>
@@ -28,10 +31,12 @@
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QToolButton>
 #include <algorithm>
 #include <functional>
 
@@ -226,6 +231,44 @@ private slots:
         QTest::keyClick(laptop->findChild<Composer*>(), Qt::Key_Return);
         QTRY_VERIFY_WITH_TIMEOUT(shows(*pc, "Got it on the laptop " + run), kTimeoutMs);
 
+        // Edit, then delete, through the menu beside the message; the other computer follows
+        const auto rowOf = [](const MainWindow& window, const QString& shown) -> MessageRow* {
+            for (MessageRow* row : window.findChildren<MessageRow*>()) {
+                const auto* content = row->findChild<MessageText*>();
+                if (row->isVisible() && content && content->toPlainText() == shown)
+                    return row;
+            }
+            return nullptr;
+        };
+        composer->setPlainText("tpyo " + run);
+        QTest::keyClick(composer, Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(rowOf(*pc, "tpyo " + run), kTimeoutMs);
+        composer->setPlainText("half-written");
+        MessageRow* row = rowOf(*pc, "tpyo " + run);
+        auto* menuButton = row->findChild<QToolButton*>();
+        QVERIFY(!menuButton->isVisible());
+        QEnterEvent enter(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5));
+        QApplication::sendEvent(row, &enter);
+        QVERIFY(menuButton->isVisible());
+        keepScreenshot(*pc, "row-menu");
+        menuButton->menu()->actions()[0]->trigger();
+        QCOMPARE(composer->toPlainText(), "tpyo " + run);
+        composer->setPlainText("typo " + run);
+        keepScreenshot(*pc, "editing");
+        QTest::keyClick(composer, Qt::Key_Return);
+        QCOMPARE(composer->toPlainText(), "half-written");
+        composer->clear();
+        QTRY_VERIFY_WITH_TIMEOUT(rowOf(*laptop, "typo " + run), kTimeoutMs);
+        QVERIFY(!rowOf(*laptop, "tpyo " + run));
+        QTRY_VERIFY_WITH_TIMEOUT(rowOf(*pc, "typo " + run), kTimeoutMs);
+        rowOf(*pc, "typo " + run)->findChild<QToolButton*>()->menu()->actions()[1]->trigger();
+        for (QAbstractButton* choice : pc->findChild<QMessageBox*>()->buttons()) {
+            if (choice->text() == "Delete")
+                choice->click();
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!rowOf(*laptop, "typo " + run), kTimeoutMs);
+        QTRY_VERIFY(!rowOf(*pc, "typo " + run));
+
         // Photo: the preview appears by itself
         const QString photoName = "photo-" + run + ".png";
         QImage photo(1600, 1000, QImage::Format_RGB32);
@@ -325,6 +368,38 @@ private slots:
                 QTest::mouseClick(button, Qt::LeftButton);
         }
         QTRY_VERIFY(!third->findChild<Composer*>());
+    }
+
+    /// Signs in to an account prepared with made-up messages, as the device "Desktop", and takes the
+    /// pictures.
+    void picturesForTheReadme() {
+        const QString email = qEnvironmentVariable("SILLYBULLET_DEMO_EMAIL");
+        if (email.isEmpty())
+            QSKIP("SILLYBULLET_DEMO_EMAIL is not set");
+        QApplication::setFont(QFont("Segoe UI"));
+        QSettings(m_folder.filePath("Desktop.ini"), QSettings::IniFormat)
+            .setValue("deviceId", "11111111-1111-4111-8111-111111111111");
+        const auto window = createWindow("Desktop");
+        window->resize(640, 860);
+        type(*window, "E-mail", email);
+        type(*window, "Password", kPassword);
+        QTest::mouseClick(button(*window, "Sign in"), Qt::LeftButton);
+        QTRY_VERIFY_WITH_TIMEOUT(window->findChild<Composer*>(), kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(shows(*window, "Saved, thanks!"), kTimeoutMs);
+        QTest::qWait(1500); // photos arrive
+        for (MessageRow* row : window->findChildren<MessageRow*>()) {
+            const auto* content = row->findChild<MessageText*>();
+            if (!content || !content->toPlainText().startsWith("Shopping"))
+                continue;
+            QEnterEvent enter(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5));
+            QApplication::sendEvent(row, &enter);
+        }
+        keepScreenshot(*window, "desktop-chat");
+        QTest::mouseClick(button(*window, "Media"), Qt::LeftButton);
+        auto* grid = window->findChild<QListWidget*>();
+        QTRY_VERIFY_WITH_TIMEOUT(grid->count() > 0, kTimeoutMs);
+        QTest::qWait(1500);
+        keepScreenshot(*window, "desktop-media");
     }
 };
 

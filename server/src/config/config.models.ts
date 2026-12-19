@@ -15,6 +15,13 @@ export interface UploadApiConfig {
   readonly partBytes: number;
 }
 
+/** Of a Google service account that may send Firebase messages. */
+export interface FirebaseConfig {
+  readonly projectId: string;
+  readonly clientEmail: string;
+  readonly privateKey: string;
+}
+
 export interface ServerConfig {
   readonly port: number;
   /** Web pages that may call the API: the mobile app runs in a WebView, so it is one. */
@@ -26,6 +33,8 @@ export interface ServerConfig {
   readonly allowedEmails: readonly string[];
   readonly mailer: MailerConfig;
   readonly uploadApi: UploadApiConfig;
+  /** Undefined: phones get no notifications. */
+  readonly firebase: FirebaseConfig | undefined;
   readonly sessionIdleDays: number;
   readonly codeTtlMs: number;
   /** How long to wait before another code is sent to the same address. */

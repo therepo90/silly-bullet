@@ -12,16 +12,20 @@ import type { Device, User } from '../auth/auth.models.ts';
 import type { SessionService } from '../auth/session-service.ts';
 import type { ServerConfig } from '../config/config.models.ts';
 import type { MessageService } from '../messages/message-service.ts';
-import type { MessageView } from '../messages/messages.models.ts';
+import { CHANGE } from '../messages/messages.models.ts';
+import type { Change } from '../messages/messages.models.ts';
 import { TYPES } from '../types.ts';
 import type { UploadTokenService } from '../uploads/upload-token-service.ts';
 import { HTTP_STATUS, HttpError } from './http.models.ts';
 import type { Metrics } from './metrics.ts';
 import {
+  editSchema,
   eventsSchema,
   historySchema,
   loginSchema,
+  messageIdSchema,
   newMessageSchema,
+  pushTokenSchema,
   registerSchema,
   requestResetSchema,
   resetPasswordSchema,
@@ -128,7 +132,7 @@ export class ApiServer {
     app.get('/api/messages', async (request, response) => {
       const session = await this.sessions.authenticate(request.headers.authorization);
       const { limit, ...filter } = historySchema.parse(request.query);
-      response.json({ messages: await this.messages.history(session, filter, limit) });
+      response.json(await this.messages.history(session, filter, limit));
     });
     app.post('/api/messages', async (request, response) => {
       const session = await this.sessions.authenticate(request.headers.authorization);
@@ -137,6 +141,19 @@ export class ApiServer {
         this.metrics.messages.inc({ kind: message.attachment === null ? MESSAGE_KIND.Text : MESSAGE_KIND.File });
       }
       response.status(created ? HTTP_STATUS.Created : HTTP_STATUS.Ok).json({ message });
+    });
+    app.patch('/api/messages/:id', async (request, response) => {
+      const session = await this.sessions.authenticate(request.headers.authorization);
+      const { id } = messageIdSchema.parse(request.params);
+      response.json({ message: await this.messages.edit(session, id, editSchema.parse(request.body).text.trim()) });
+    });
+    app.delete('/api/messages/:id', async (request, response) => {
+      const session = await this.sessions.authenticate(request.headers.authorization);
+      response.json(await this.messages.remove(session, messageIdSchema.parse(request.params).id));
+    });
+    app.post('/api/push-token', async (request, response) => {
+      await this.sessions.setPushToken(request.headers.authorization, pushTokenSchema.parse(request.body).token);
+      response.status(HTTP_STATUS.NoContent).end();
     });
     app.get(EVENTS_PATH, (request, response) => this.streamEvents(request, response));
 
@@ -152,10 +169,10 @@ export class ApiServer {
     response.json({ token: await this.sessions.open(user, device), user: { email: user.email } });
   }
 
-  /** Server-sent events: the messages the device missed, then new ones, with comments as a heartbeat. */
+  /** Server-sent events: the changes the device missed, then new ones, with comments as a heartbeat. */
   private async streamEvents(request: Request, response: Response): Promise<void> {
     const session = await this.sessions.authenticate(request.headers.authorization);
-    const { after } = eventsSchema.parse(request.query);
+    const position = eventsSchema.parse(request.query);
     const closed = new AbortController();
 
     response.writeHead(HTTP_STATUS.Ok, {
@@ -174,11 +191,12 @@ export class ApiServer {
       this.metrics.connectedDevices.dec();
     });
 
-    const deliver = (message: MessageView): void => {
-      response.write(`event: message\nid: ${message.id}\ndata: ${JSON.stringify(message)}\n\n`);
+    const deliver = (change: Change): void => {
+      const data = change.type === CHANGE.Message ? change.message : change.deletion;
+      response.write(`event: ${change.type}\nid: ${data.revision}\ndata: ${JSON.stringify(data)}\n\n`);
     };
     try {
-      await this.messages.follow(session, after, deliver, closed.signal);
+      await this.messages.follow(session, position, deliver, closed.signal);
     } catch (error) {
       console.error('event stream failed:', error);
       response.end(); // the app reconnects and continues from its last message

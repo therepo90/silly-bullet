@@ -127,4 +127,25 @@ export class PostgresSessionRepository implements SessionRepository {
   public async remove(tokenHash: string): Promise<void> {
     await this.database.query('delete from sessions where token_hash = $1', [tokenHash]);
   }
+
+  public async setPushToken(tokenHash: string, pushToken: string | null): Promise<void> {
+    await this.database.query(
+      `update sessions set push_token = case when token_hash = $1 then $2 end
+       where token_hash = $1 or push_token = $2`,
+      [tokenHash, pushToken],
+    );
+  }
+
+  public async pushTokens(userId: string, exceptDeviceId: string): Promise<string[]> {
+    const rows = await this.database.query<{ push_token: string }>(
+      `select distinct push_token from sessions
+       where user_id = $1 and device_id <> $2 and push_token is not null`,
+      [userId, exceptDeviceId],
+    );
+    return rows.map((row) => row.push_token);
+  }
+
+  public async forgetPushToken(pushToken: string): Promise<void> {
+    await this.database.query('update sessions set push_token = null where push_token = $1', [pushToken]);
+  }
 }

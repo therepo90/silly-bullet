@@ -44,8 +44,22 @@ void ApiClient::post(const QString& path, const QJsonObject& body, QObject* cont
            std::move(callback));
 }
 
-QNetworkReply* ApiClient::openEvents(qint64 afterId) {
-    QNetworkRequest events = request(url("/api/events", {{"after", QString::number(afterId)}}));
+void ApiClient::patch(const QString& path, const QJsonObject& body, QObject* context, Callback callback) {
+    QNetworkRequest patch = request(url(path));
+    patch.setTransferTimeout(kTimeout);
+    patch.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    const QByteArray json = QJsonDocument(body).toJson(QJsonDocument::Compact);
+    handle(m_network.sendCustomRequest(patch, "PATCH", json), context, std::move(callback));
+}
+
+void ApiClient::remove(const QString& path, QObject* context, Callback callback) {
+    QNetworkRequest remove = request(url(path));
+    remove.setTransferTimeout(kTimeout);
+    handle(m_network.deleteResource(remove), context, std::move(callback));
+}
+
+QNetworkReply* ApiClient::openEvents(qint64 sinceRevision) {
+    QNetworkRequest events = request(url("/api/events", {{"since", QString::number(sinceRevision)}}));
     events.setRawHeader("Accept", "text/event-stream");
     events.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     QNetworkReply* reply = m_network.get(events);

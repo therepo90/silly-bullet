@@ -1,6 +1,6 @@
 # 0001. Qt desktop, Node server, Postgres, live delivery over SSE
 
-- Status: Accepted
+- Status: Accepted, amended by 0007
 - Date: 2026-12-18
 
 ## Context

@@ -1,16 +1,18 @@
-// Writes assets/sillybullet.ico from the icon drawn in code: sillybullet-icon-export <out.ico>
+// Writes the icon drawn in code: sillybullet-icon-export <out.ico> [<icon.png> <mark.png>]
+// The .ico goes to assets/; the pictures are the source of the mobile app's icons (its assets/ folder).
 #include "ui/Theme.h"
 
 #include <QBuffer>
-#include <QCoreApplication>
 #include <QDataStream>
 #include <QFile>
+#include <QGuiApplication>
 #include <array>
 
 int main(int argc, char* argv[]) {
-    const QCoreApplication app(argc, argv);
-    if (QCoreApplication::arguments().size() != 2) {
-        qCritical("Usage: sillybullet-icon-export <out.ico>");
+    const QGuiApplication app(argc, argv);
+    const QStringList files = QCoreApplication::arguments().sliced(1);
+    if (files.size() != 1 && files.size() != 3) {
+        qCritical("Usage: sillybullet-icon-export <out.ico> [<icon.png> <mark.png>]");
         return 1;
     }
     // An .ico is a small directory followed by PNG pictures.
@@ -34,9 +36,15 @@ int main(int argc, char* argv[]) {
             << static_cast<quint32>(png.size()) << static_cast<quint32>(offset);
         pictures += png;
     }
-    QFile file(QCoreApplication::arguments().at(1));
+    QFile file(files[0]);
     if (!file.open(QIODevice::WriteOnly) || file.write(directory + pictures) < 0) {
         qCritical("Cannot write %s", qPrintable(file.fileName()));
+        return 1;
+    }
+    constexpr int kPictureSide = 1024;
+    if (files.size() == 3 &&
+        !(Theme::appIcon(kPictureSide).save(files[1]) && Theme::appMark(kPictureSide).save(files[2]))) {
+        qCritical("Cannot write the pictures");
         return 1;
     }
     return 0;

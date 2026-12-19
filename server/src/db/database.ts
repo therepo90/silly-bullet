@@ -45,6 +45,13 @@ const SCHEMA = `
     unique (user_id, client_id)
   );
   create index if not exists messages_user_id_id on messages (user_id, id);
+  -- Editing and deleting (ADR 0007): existing messages get a revision each.
+  create sequence if not exists message_revisions;
+  alter table messages add column if not exists revision bigint not null default nextval('message_revisions');
+  alter table messages add column if not exists edited_at timestamptz;
+  alter table messages add column if not exists deleted_at timestamptz;
+  create index if not exists messages_user_id_revision on messages (user_id, revision);
+  alter table sessions add column if not exists push_token text;
 `;
 
 @injectable()

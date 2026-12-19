@@ -22,6 +22,7 @@ QString newClientId() {
 ChatSession::ChatSession(ApiClient& api, TransferOptions transfers, QObject* parent)
     : QObject(parent), m_api(api), m_transfers(transfers), m_events(api) {
     connect(&m_events, &EventStream::messageReceived, this, &ChatSession::accept);
+    connect(&m_events, &EventStream::messageDeleted, this, &ChatSession::acceptDeletion);
     connect(&m_events, &EventStream::connectedChanged, this, &ChatSession::connectedChanged);
 }
 
@@ -48,7 +49,7 @@ void ChatSession::loadNewest() {
         }
         const QJsonArray page = result.body["messages"].toArray();
         addPage(page);
-        m_events.start(page.isEmpty() ? 0 : page.last()["id"].toInteger());
+        m_events.start(result.body["revision"].toInteger());
     });
 }
 
@@ -64,9 +65,9 @@ void ChatSession::addPage(const QJsonArray& page) {
     QList<Message> messages;
     for (const auto& value : page) {
         const auto message = ChatJson::parseMessage(value.toObject());
-        if (!message || m_knownIds.contains(message->id))
+        if (!message || m_revisions.contains(message->id))
             continue;
-        m_knownIds.insert(message->id);
+        m_revisions.insert(message->id, message->revision);
         messages.append(*message);
     }
     m_hasOlder = page.size() == kPageSize;
@@ -76,12 +77,50 @@ void ChatSession::addPage(const QJsonArray& page) {
 }
 
 void ChatSession::accept(const Message& message) {
-    // The answer to a send and the live stream both bring it.
-    if (m_knownIds.contains(message.id))
+    const auto known = m_revisions.constFind(message.id);
+    const bool isNew = known == m_revisions.cend();
+    // The answer to a request and the live stream both bring it.
+    if (!isNew && *known >= message.revision)
         return;
-    m_knownIds.insert(message.id);
+    // An edited message from before the loaded ones comes when the user scrolls to it.
+    if (isNew && m_hasOlder && message.id < m_oldestId)
+        return;
+    m_revisions.insert(message.id, message.revision);
     remove(message.clientId);
-    emit messageReceived(message);
+    if (isNew) {
+        emit messageReceived(message);
+    } else {
+        emit messageEdited(message);
+    }
+}
+
+void ChatSession::acceptDeletion(qint64 id, qint64 revision) {
+    m_revisions.insert(id, revision);
+    emit messageDeleted(id);
+}
+
+void ChatSession::edit(const Message& message, const QString& text) {
+    const QString path = QString("/api/messages/%1").arg(message.id);
+    m_api.patch(path, {{"text", text}}, this, [this, message, text](const ApiResult& result) {
+        const auto edited = ChatJson::parseMessage(result.body["message"].toObject());
+        if (result.ok() && edited) {
+            accept(*edited);
+            return;
+        }
+        Message attempted = message;
+        attempted.text = text;
+        emit editFailed(attempted, result.error);
+    });
+}
+
+void ChatSession::erase(qint64 id) {
+    m_api.remove(QString("/api/messages/%1").arg(id), this, [this, id](const ApiResult& result) {
+        if (result.ok()) {
+            acceptDeletion(id, result.body["revision"].toInteger());
+        } else {
+            emit eraseFailed(result.error);
+        }
+    });
 }
 
 void ChatSession::sendText(const QString& text) {

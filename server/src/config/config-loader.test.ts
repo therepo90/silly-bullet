@@ -19,11 +19,23 @@ describe('ConfigLoader', () => {
     assert.deepEqual(config.allowedEmails, ['alice@example.com', 'bob@example.com']);
   });
 
+  it('reads the Firebase account, which may be missing', () => {
+    const account = JSON.stringify({ project_id: 'p', client_email: 'c', private_key: 'k' });
+    const encoded = Buffer.from(account).toString('base64');
+    assert.deepEqual(ConfigLoader.load({ ...ENVIRONMENT, FIREBASE_SERVICE_ACCOUNT: encoded }).firebase, {
+      projectId: 'p',
+      clientEmail: 'c',
+      privateKey: 'k',
+    });
+    assert.equal(ConfigLoader.load(ENVIRONMENT).firebase, undefined);
+  });
+
   const invalid = {
     'a missing list of allowed e-mails': { ALLOWED_EMAILS: undefined },
     'an empty list of allowed e-mails': { ALLOWED_EMAILS: ' , ' },
     'plain http to a public upload-api': { UPLOAD_API_URL: 'http://files.example.com' },
     'a schema name that is not a plain identifier': { DATABASE_SCHEMA: 'a; drop table users' },
+    'a broken Firebase account': { FIREBASE_SERVICE_ACCOUNT: 'bm90IGpzb24=' },
     'plain http to a public mailer': { MAILER_URL: 'http://mailer.example.com' },
   };
   for (const [name, change] of Object.entries(invalid)) {

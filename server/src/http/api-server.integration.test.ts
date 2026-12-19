@@ -7,7 +7,7 @@ import type { ServerConfig } from '../config/config.models.ts';
 import { createContainer } from '../container.ts';
 import { FakeMailer } from '../dev/fake-mailer.ts';
 import type { MessageView } from '../messages/messages.models.ts';
-import { FakeAccountRepository, FakeCodeRepository, FakeMessageRepository, testConfig } from '../testing/fakes.ts';
+import { FakeAccountRepository, FakeCodeRepository, FakeMessageRepository, FakePushSender, testConfig } from '../testing/fakes.ts';
 import { TYPES } from '../types.ts';
 import type { ApiServer } from './api-server.ts';
 import { HTTP_STATUS } from './http.models.ts';
@@ -18,6 +18,7 @@ const PASSWORD = 'correct horse battery';
 
 describe('ApiServer', () => {
   let mailer: FakeMailer;
+  let pushes: FakePushSender;
   let server: ApiServer;
   let baseUrl: string;
 
@@ -28,6 +29,8 @@ describe('ApiServer', () => {
     container.rebind(TYPES.SessionRepository).toConstantValue(accounts);
     container.rebind(TYPES.CodeRepository).toConstantValue(new FakeCodeRepository());
     container.rebind(TYPES.MessageRepository).toConstantValue(new FakeMessageRepository());
+    pushes = new FakePushSender();
+    container.rebind(TYPES.PushSender).toConstantValue(pushes);
     server = container.get<ApiServer>(TYPES.ApiServer);
     baseUrl = `http://127.0.0.1:${await server.start()}`;
   };
@@ -306,6 +309,104 @@ describe('ApiServer', () => {
         assert.equal((await request('/api/messages', await register(), body)).status, HTTP_STATUS.BadRequest);
       });
     }
+  });
+
+  const change = (method: string, id: number, token: string, body?: unknown): Promise<Response> =>
+    fetch(`${baseUrl}/api/messages/${id}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  const idOf = async (response: Response): Promise<number> => ((await response.json()) as { message: MessageView }).message.id;
+
+  describe('changes', () => {
+    it('edits and deletes a message', async () => {
+      const token = await register();
+      const kept = await idOf(await send(token, 'tpyo'));
+      const deleted = await idOf(await send(token, 'secret'));
+      assert.equal((await change('PATCH', kept, token, { text: 'typo' })).status, HTTP_STATUS.Ok);
+      assert.equal((await change('DELETE', deleted, token)).status, HTTP_STATUS.Ok);
+      const messages = await history(token);
+      assert.deepEqual(messages.map(({ text }) => text), ['typo']);
+      assert.notEqual(messages[0]?.editedAt, null);
+      assert.deepEqual(await history(token, '?search=secret'), []);
+    });
+
+    it('does not let one user change the messages of another', async () => {
+      const id = await idOf(await send(await register(), 'mine'));
+      const other = await register('bob@example.com');
+      assert.equal((await change('PATCH', id, other, { text: 'x' })).status, HTTP_STATUS.NotFound);
+      assert.equal((await change('DELETE', id, other)).status, HTTP_STATUS.NotFound);
+    });
+
+    it('refuses to empty a text message, and to change a deleted one', async () => {
+      const token = await register();
+      const id = await idOf(await send(token, 'text'));
+      assert.equal((await change('PATCH', id, token, { text: '  ' })).status, HTTP_STATUS.NotFound);
+      await change('DELETE', id, token);
+      assert.equal((await change('PATCH', id, token, { text: 'x' })).status, HTTP_STATUS.NotFound);
+      assert.equal((await change('DELETE', id, token)).status, HTTP_STATUS.NotFound);
+    });
+
+    it('does not bring a deleted message back when its sending is repeated', async () => {
+      const token = await register();
+      const clientId = randomUUID();
+      await change('DELETE', await idOf(await send(token, 'x', clientId)), token);
+      assert.equal((await send(token, 'x', clientId)).status, HTTP_STATUS.NotFound);
+      assert.deepEqual(await history(token), []);
+    });
+
+    it('tells a device that was away what was edited and deleted', { timeout: 5000 }, async () => {
+      const token = await register();
+      const edited = await idOf(await send(token, 'before'));
+      const deleted = await idOf(await send(token, 'gone'));
+      const { revision } = (await (await request('/api/messages', token)).json()) as { revision: number };
+      await change('PATCH', edited, token, { text: 'afterwards' });
+      await change('DELETE', deleted, token);
+
+      const stream = await request(`/api/events?since=${revision}`, token);
+      const reader = (stream.body ?? assert.fail('no body')).pipeThrough(new TextDecoderStream()).getReader();
+      let received = '';
+      const readUntil = async (text: string): Promise<void> => {
+        while (!received.includes(text)) received += (await reader.read()).value ?? assert.fail('stream ended');
+      };
+      await readUntil(`"id":${deleted},"revision"`);
+      assert.match(received, /event: message\n[^]*"afterwards"[^]*event: deleted\n/);
+      await send(token, 'live');
+      await readUntil('"live"');
+      await reader.cancel();
+    });
+  });
+
+  describe('push', () => {
+    const until = async (condition: () => boolean): Promise<void> => {
+      while (!condition()) await new Promise((resolve) => setTimeout(resolve, 2));
+    };
+
+    it('notifies the other devices of the user only', { timeout: 5000 }, async () => {
+      const computer = await register();
+      const phone = await tokenOf(await login(ALICE, PASSWORD, 'Phone'));
+      const stranger = await register('bob@example.com');
+      await request('/api/push-token', phone, { token: 'phone' });
+      await request('/api/push-token', stranger, { token: 'stranger' });
+      await send(phone, 'from the phone itself');
+      await send(computer, 'hello');
+      await until(() => pushes.sent.length > 0);
+      assert.deepEqual(pushes.sent, [{ token: 'phone', title: 'PC', body: 'hello' }]);
+    });
+
+    it('forgets a phone whose app is gone', { timeout: 5000 }, async () => {
+      const computer = await register();
+      const phone = await tokenOf(await login(ALICE, PASSWORD, 'Phone'));
+      await request('/api/push-token', phone, { token: 'phone' });
+      pushes.gone.add('phone');
+      await send(computer, 'one');
+      await until(() => pushes.sent.length === 1);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await send(computer, 'two');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.equal(pushes.sent.length, 1);
+    });
   });
 
   it('streams missed messages, then new ones, to another device', { timeout: 5000 }, async () => {

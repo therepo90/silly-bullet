@@ -2,22 +2,37 @@ import { inject, injectable } from 'inversify';
 import type { Database } from '../db/database.ts';
 import { TYPES } from '../types.ts';
 import { HISTORY_KIND } from './messages.models.ts';
-import type { Attachment, HistoryFilter, Message, MessageRepository, NewMessage, SavedMessage } from './messages.models.ts';
+import type {
+  Attachment,
+  Deletion,
+  HistoryFilter,
+  Message,
+  MessageRepository,
+  NewMessage,
+  SavedMessage,
+  StoredChange,
+} from './messages.models.ts';
 
 interface MessageRow {
   readonly id: string; // bigint arrives as text
+  readonly revision: string;
   readonly client_id: string;
   readonly device_id: string;
   readonly device_name: string;
   readonly body: string;
   readonly attachment: Attachment | null;
   readonly created_at: Date;
+  readonly edited_at: Date | null;
+}
+
+interface ChangeRow extends MessageRow {
+  readonly deleted: boolean;
 }
 
 // Characters with a meaning in LIKE patterns
 const LIKE_SPECIAL = /[\\%_]/g;
 
-const COLUMNS = 'id, client_id, device_id, device_name, body, attachment, created_at';
+const COLUMNS = 'id, revision, client_id, device_id, device_name, body, attachment, created_at, edited_at';
 
 @injectable()
 export class PostgresMessageRepository implements MessageRepository {
@@ -27,7 +42,7 @@ export class PostgresMessageRepository implements MessageRepository {
     userId: string,
     device: { id: string; name: string },
     message: NewMessage,
-  ): Promise<SavedMessage> {
+  ): Promise<SavedMessage | undefined> {
     const [inserted] = await this.database.query<MessageRow>(
       `insert into messages (user_id, client_id, device_id, device_name, body, attachment)
        values ($1, $2, $3, $4, $5, $6)
@@ -45,11 +60,39 @@ export class PostgresMessageRepository implements MessageRepository {
     if (inserted !== undefined) return { message: PostgresMessageRepository.toMessage(inserted), created: true };
 
     const [existing] = await this.database.query<MessageRow>(
-      `select ${COLUMNS} from messages where user_id = $1 and client_id = $2`,
+      `select ${COLUMNS} from messages where user_id = $1 and client_id = $2 and deleted_at is null`,
       [userId, message.clientId],
     );
-    if (existing === undefined) throw new Error('Message was not saved');
-    return { message: PostgresMessageRepository.toMessage(existing), created: false };
+    return existing && { message: PostgresMessageRepository.toMessage(existing), created: false };
+  }
+
+  public async edit(userId: string, id: number, text: string): Promise<Message | undefined> {
+    const [edited] = await this.database.query<MessageRow>(
+      `update messages set body = $3, edited_at = now(), revision = nextval('message_revisions')
+       where user_id = $1 and id = $2 and deleted_at is null and ($3 <> '' or attachment is not null)
+       returning ${COLUMNS}`,
+      [userId, id, text],
+    );
+    return edited && PostgresMessageRepository.toMessage(edited);
+  }
+
+  public async remove(userId: string, id: number): Promise<Deletion | undefined> {
+    // The row stays without its content, so that devices that are offline now learn about the deletion later.
+    const [deleted] = await this.database.query<{ id: string; revision: string }>(
+      `update messages set body = '', attachment = null, deleted_at = now(), revision = nextval('message_revisions')
+       where user_id = $1 and id = $2 and deleted_at is null
+       returning id, revision`,
+      [userId, id],
+    );
+    return deleted && { id: Number(deleted.id), revision: Number(deleted.revision) };
+  }
+
+  public async latestRevision(userId: string): Promise<number> {
+    const [row] = await this.database.query<{ revision: string | null }>(
+      'select max(revision) as revision from messages where user_id = $1',
+      [userId],
+    );
+    return Number(row?.revision ?? 0);
   }
 
   public async listBefore(userId: string, filter: HistoryFilter, limit: number): Promise<Message[]> {
@@ -57,6 +100,7 @@ export class PostgresMessageRepository implements MessageRepository {
     const rows = await this.database.query<MessageRow>(
       `select ${COLUMNS} from messages
        where user_id = $1
+         and deleted_at is null
          and ($2::bigint is null or id < $2)
          and ($4::text is null or body ilike $4 or attachment->>'name' ilike $4)
          and (not $5 or attachment->>'mime' like 'image/%' or attachment->>'mime' like 'video/%')
@@ -68,21 +112,37 @@ export class PostgresMessageRepository implements MessageRepository {
 
   public async listAfter(userId: string, after: number, limit: number): Promise<Message[]> {
     const rows = await this.database.query<MessageRow>(
-      `select ${COLUMNS} from messages where user_id = $1 and id > $2 order by id limit $3`,
+      `select ${COLUMNS} from messages
+       where user_id = $1 and id > $2 and deleted_at is null order by id limit $3`,
       [userId, after, limit],
     );
     return rows.map(PostgresMessageRepository.toMessage);
   }
 
+  public async listChanges(userId: string, since: number, limit: number): Promise<StoredChange[]> {
+    const rows = await this.database.query<ChangeRow>(
+      `select ${COLUMNS}, deleted_at is not null as deleted from messages
+       where user_id = $1 and revision > $2 order by revision limit $3`,
+      [userId, since, limit],
+    );
+    return rows.map((row) =>
+      row.deleted
+        ? { deletion: { id: Number(row.id), revision: Number(row.revision) } }
+        : { message: PostgresMessageRepository.toMessage(row) },
+    );
+  }
+
   private static toMessage(row: MessageRow): Message {
     return {
       id: Number(row.id),
+      revision: Number(row.revision),
       clientId: row.client_id,
       deviceId: row.device_id,
       deviceName: row.device_name,
       text: row.body,
       attachment: row.attachment,
       createdAt: row.created_at.toISOString(),
+      editedAt: row.edited_at?.toISOString() ?? null,
     };
   }
 }

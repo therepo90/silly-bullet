@@ -36,14 +36,14 @@ EventStream::~EventStream() {
     m_reply->deleteLater();
 }
 
-void EventStream::start(qint64 afterId) {
-    m_lastId = afterId;
+void EventStream::start(qint64 sinceRevision) {
+    m_lastRevision = sinceRevision;
     connectToServer();
 }
 
 void EventStream::connectToServer() {
     m_parser = {};
-    m_reply = m_api.openEvents(m_lastId);
+    m_reply = m_api.openEvents(m_lastRevision);
     connect(m_reply, &QNetworkReply::readyRead, this, &EventStream::read);
     connect(m_reply, &QNetworkReply::finished, this, &EventStream::handleClosed);
     m_silence.start();
@@ -56,15 +56,17 @@ void EventStream::read() {
     m_failures = 0;
     setConnected(true);
     for (const SseEvent& event : m_parser.feed(m_reply->readAll())) {
-        if (event.type != "message")
-            continue;
-        const auto message = ChatJson::parseMessage(QJsonDocument::fromJson(event.data).object());
-        if (!message) {
-            qWarning("Skipped a malformed message from the server");
-            continue;
+        const QJsonObject data = QJsonDocument::fromJson(event.data).object();
+        m_lastRevision = std::max(m_lastRevision, data["revision"].toInteger());
+        if (event.type == "deleted") {
+            emit messageDeleted(data["id"].toInteger(), data["revision"].toInteger());
+        } else if (event.type == "message") {
+            if (const auto message = ChatJson::parseMessage(data)) {
+                emit messageReceived(*message);
+            } else {
+                qWarning("Skipped a malformed message from the server");
+            }
         }
-        m_lastId = std::max(m_lastId, message->id);
-        emit messageReceived(*message);
     }
 }
 

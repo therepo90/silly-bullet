@@ -2,6 +2,18 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), newest first.
 
+## 2026-12-19 – feat: edit and delete messages, push to phones
+
+### Changed
+
+- New icon with the handwritten "silly", as SillyNotes has.
+- Licence: all rights reserved.
+
+### Added
+
+- The ⋯ beside a message edits or deletes it on every device, also on those that were offline. Edited messages say so.
+- The server can notify phones while their app is closed, once a Firebase project is set up.
+
 ## 2026-12-18 – feat: accept the mobile app
 
 ### Added

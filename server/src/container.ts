@@ -18,6 +18,9 @@ import { MessageHub } from './messages/message-hub.ts';
 import { MessageService } from './messages/message-service.ts';
 import type { MessageRepository } from './messages/messages.models.ts';
 import { PostgresMessageRepository } from './messages/postgres-message.repository.ts';
+import { FcmPushSender } from './push/fcm-push-sender.ts';
+import { PushService } from './push/push-service.ts';
+import type { PushSender } from './push/push.models.ts';
 import { TYPES } from './types.ts';
 import { UploadTokenService } from './uploads/upload-token-service.ts';
 
@@ -35,6 +38,8 @@ export const createContainer = (config: ServerConfig): Container => {
   container.bind<SessionService>(TYPES.SessionService).to(SessionService);
   container.bind<MessageHub>(TYPES.MessageHub).to(MessageHub);
   container.bind<MessageService>(TYPES.MessageService).to(MessageService);
+  container.bind<PushSender>(TYPES.PushSender).to(FcmPushSender);
+  container.bind<PushService>(TYPES.PushService).to(PushService);
   container.bind<UploadTokenService>(TYPES.UploadTokenService).to(UploadTokenService);
   container.bind<Metrics>(TYPES.Metrics).to(Metrics);
   container.bind<ApiServer>(TYPES.ApiServer).to(ApiServer);

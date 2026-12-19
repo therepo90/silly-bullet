@@ -37,6 +37,11 @@ export class SessionService {
     if (token !== undefined) await this.sessions.remove(SessionService.hash(token));
   }
 
+  public async setPushToken(authorization: string | undefined, pushToken: string | null): Promise<void> {
+    await this.authenticate(authorization);
+    await this.sessions.setPushToken(SessionService.hash(SessionService.bearerToken(authorization) ?? ''), pushToken);
+  }
+
   private static bearerToken(authorization: string | undefined): string | undefined {
     return authorization?.startsWith(BEARER) ? authorization.slice(BEARER.length) : undefined;
   }

@@ -12,12 +12,14 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
 #include <QShortcut>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 #include <QtConcurrentRun>
+#include <utility>
 
 using namespace std::chrono_literals;
 
@@ -29,7 +31,7 @@ constexpr int kSearchWidth = 170;
 ChatPage::ChatPage(ApiClient& api, const QString& deviceId, const QString& email, const QString& cacheFolder,
                    QWidget* parent)
     : QWidget(parent), m_session(api), m_search(api), m_cache(cacheFolder),
-      m_status(new QLabel(tr("Connecting…"), this)), m_error(new QLabel(this)),
+      m_status(new QLabel(tr("Connecting…"), this)), m_error(new QLabel(this)), m_editBar(new QWidget(this)),
       m_searchField(new QLineEdit(this)), m_views(new QStackedWidget(this)),
       m_conversation(new ConversationView(deviceId, m_cache, api.network(), m_views)),
       m_matches(new ConversationView(deviceId, m_cache, api.network(), m_views)),
@@ -68,6 +70,19 @@ ChatPage::ChatPage(ApiClient& api, const QString& deviceId, const QString& email
     auto* send = new QPushButton(tr("Send"), this);
     send->setObjectName("primary");
 
+    auto* editHint = new QLabel(tr("Editing a message"), m_editBar);
+    editHint->setObjectName("muted");
+    auto* cancelEdit = new QPushButton(tr("Cancel"), m_editBar);
+    cancelEdit->setObjectName("link");
+    cancelEdit->setToolTip(tr("Leave the message as it was (Esc)"));
+    cancelEdit->setCursor(Qt::PointingHandCursor);
+    auto* editLayout = new QHBoxLayout(m_editBar);
+    editLayout->setContentsMargins(16, 0, 16, 0);
+    editLayout->addWidget(editHint);
+    editLayout->addWidget(cancelEdit);
+    editLayout->addStretch();
+    m_editBar->hide();
+
     auto* header = new QHBoxLayout;
     header->setContentsMargins(14, 8, 14, 0);
     header->setSpacing(14);
@@ -86,12 +101,19 @@ ChatPage::ChatPage(ApiClient& api, const QString& deviceId, const QString& email
     layout->addLayout(header);
     layout->addWidget(m_views, 1);
     layout->addWidget(m_error);
+    layout->addWidget(m_editBar);
     layout->addLayout(footer);
 
     connect(logout, &QPushButton::clicked, this, &ChatPage::logoutRequested);
     connect(attach, &QPushButton::clicked, this, &ChatPage::chooseFiles);
     connect(send, &QPushButton::clicked, m_composer, &Composer::submit);
     connect(m_composer, &Composer::textSubmitted, this, [this](const QString& text) {
+        m_error->hide();
+        if (m_edited) {
+            m_session.edit(*m_edited, text);
+            endEdit();
+            return;
+        }
         showConversation(); // so that the sent message is seen
         m_session.sendText(text);
     });
@@ -124,6 +146,27 @@ ChatPage::ChatPage(ApiClient& api, const QString& deviceId, const QString& email
         m_searchField->clear();
         m_composer->setFocus();
     });
+    connect(cancelEdit, &QPushButton::clicked, this, &ChatPage::endEdit);
+    auto* leaveEdit = new QShortcut(QKeySequence::Cancel, m_composer, nullptr, nullptr, Qt::WidgetShortcut);
+    connect(leaveEdit, &QShortcut::activated, this, &ChatPage::endEdit);
+    for (const ConversationView* view : {m_conversation, m_matches}) {
+        connect(view, &ConversationView::editRequested, this, &ChatPage::beginEdit);
+        connect(view, &ConversationView::deleteRequested, this, &ChatPage::askToDelete);
+        connect(&m_session, &ChatSession::messageEdited, view, &ConversationView::replace);
+        connect(&m_session, &ChatSession::messageDeleted, view, &ConversationView::remove);
+    }
+    connect(&m_session, &ChatSession::messageDeleted, this, [this](qint64 id) {
+        if (m_edited && m_edited->id == id)
+            endEdit();
+    });
+    connect(&m_session, &ChatSession::editFailed, this,
+            [this](const Message& attempted, const QString& reason) {
+                // The text comes back, unless something else is being edited by now.
+                if (!m_edited)
+                    beginEdit(attempted);
+                showError(reason);
+            });
+    connect(&m_session, &ChatSession::eraseFailed, this, &ChatPage::showError);
     connect(m_composer, &Composer::filesPasted, this, &ChatPage::sendFiles);
     connect(m_composer, &Composer::imagePasted, this, &ChatPage::sendImage);
 
@@ -143,6 +186,41 @@ ChatPage::ChatPage(ApiClient& api, const QString& deviceId, const QString& email
 
 void ChatPage::start() {
     m_session.start();
+}
+
+void ChatPage::beginEdit(const Message& message) {
+    if (!m_edited)
+        m_draft = m_composer->toPlainText();
+    m_edited = message;
+    m_error->hide();
+    m_editBar->show();
+    m_composer->setPlainText(message.text);
+    m_composer->moveCursor(QTextCursor::End);
+    m_composer->setFocus();
+}
+
+void ChatPage::endEdit() {
+    if (!m_edited)
+        return;
+    m_edited.reset();
+    m_editBar->hide();
+    m_composer->setPlainText(std::exchange(m_draft, {}));
+    m_composer->moveCursor(QTextCursor::End);
+}
+
+void ChatPage::askToDelete(const Message& message) {
+    auto* question =
+        new QMessageBox(QMessageBox::Question, tr("Delete message"),
+                        tr("Delete this message on all your devices?"), QMessageBox::Cancel, this);
+    const QPushButton* confirm = question->addButton(tr("Delete"), QMessageBox::AcceptRole);
+    question->setAttribute(Qt::WA_DeleteOnClose);
+    connect(confirm, &QPushButton::clicked, this, [this, id = message.id] { m_session.erase(id); });
+    question->open();
+}
+
+void ChatPage::showError(const QString& text) {
+    m_error->setText(text);
+    m_error->show();
 }
 
 void ChatPage::updateSearch() {

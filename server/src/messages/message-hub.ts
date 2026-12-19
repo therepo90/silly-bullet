@@ -1,15 +1,15 @@
 import { injectable } from 'inversify';
-import type { MessageView } from './messages.models.ts';
+import type { Change } from './messages.models.ts';
 
-export type MessageListener = (message: MessageView) => void;
+export type ChangeListener = (change: Change) => void;
 
-/** Tells the connected devices of a user about new messages. In-process: the server runs as one instance. */
+/** Tells the connected devices of a user what has changed. In-process: the server runs as one instance. */
 @injectable()
 export class MessageHub {
-  private readonly listeners = new Map<string, Set<MessageListener>>();
+  private readonly listeners = new Map<string, Set<ChangeListener>>();
 
   /** Returns the function that unsubscribes. */
-  public subscribe(userId: string, listener: MessageListener): () => void {
+  public subscribe(userId: string, listener: ChangeListener): () => void {
     const listeners = this.listeners.get(userId) ?? new Set();
     listeners.add(listener);
     this.listeners.set(userId, listeners);
@@ -19,7 +19,7 @@ export class MessageHub {
     };
   }
 
-  public publish(userId: string, message: MessageView): void {
-    for (const listener of this.listeners.get(userId) ?? []) listener(message);
+  public publish(userId: string, change: Change): void {
+    for (const listener of this.listeners.get(userId) ?? []) listener(change);
   }
 }

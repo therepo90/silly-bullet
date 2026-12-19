@@ -33,12 +33,16 @@ struct NewMessage {
 
 struct Message {
     qint64 id = 0;
+    /// Grows with every change of any message.
+    qint64 revision = 0;
     QString clientId;
     QString deviceId;
     QString deviceName;
     QString text;
     std::optional<Attachment> attachment;
     QDateTime createdAt;
+    /// Invalid when it was never edited.
+    QDateTime editedAt;
 };
 
 /// A message on its way to the server.

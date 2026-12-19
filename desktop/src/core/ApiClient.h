@@ -34,8 +34,10 @@ public:
     /// The callback is dropped when `context` dies first.
     void get(const QString& path, const QUrlQuery& query, QObject* context, Callback callback);
     void post(const QString& path, const QJsonObject& body, QObject* context, Callback callback);
+    void patch(const QString& path, const QJsonObject& body, QObject* context, Callback callback);
+    void remove(const QString& path, QObject* context, Callback callback);
     /// The live event stream; the caller owns the reply.
-    QNetworkReply* openEvents(qint64 afterId);
+    QNetworkReply* openEvents(qint64 sinceRevision);
     /// For transfers with upload-api, which must never see the session token.
     QNetworkAccessManager& network() { return m_network; }
 

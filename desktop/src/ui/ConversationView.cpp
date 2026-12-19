@@ -1,6 +1,7 @@
 #include "ui/ConversationView.h"
 
 #include "ui/AttachmentView.h"
+#include "ui/MessageRow.h"
 #include "ui/MessageText.h"
 
 #include <QFileInfo>
@@ -80,6 +81,24 @@ void ConversationView::append(const Message& message) {
         m_distanceFromBottom += row->sizeHint().height() + m_rows->spacing();
 }
 
+void ConversationView::replace(const Message& message) {
+    MessageRow* row = m_messages.value(message.id);
+    if (!row)
+        return;
+    const std::unique_ptr<QLayoutItem> replaced(m_rows->replaceWidget(row, createRow(message)));
+    row->hide();
+    row->deleteLater();
+}
+
+void ConversationView::remove(qint64 id) {
+    MessageRow* row = m_messages.take(id);
+    if (!row)
+        return;
+    m_rows->removeWidget(row);
+    row->hide();
+    row->deleteLater();
+}
+
 void ConversationView::clear() {
     // The stretch at the top stays.
     while (m_rows->count() > 1) {
@@ -87,6 +106,7 @@ void ConversationView::clear() {
         item->widget()->hide();
         item->widget()->deleteLater();
     }
+    m_messages.clear();
     m_outgoing.clear();
     m_atBottom = true;
 }
@@ -129,7 +149,7 @@ QFrame* ConversationView::createBubble(Sender sender) {
     return bubble;
 }
 
-QWidget* ConversationView::createRow(const Message& message) {
+MessageRow* ConversationView::createRow(const Message& message) {
     const Sender sender = message.deviceId == m_ownDeviceId ? Sender::ThisDevice : Sender::OtherDevice;
     QFrame* bubble = createBubble(sender);
     if (message.attachment) {
@@ -139,10 +159,16 @@ QWidget* ConversationView::createRow(const Message& message) {
     }
     if (!message.text.isEmpty())
         bubble->layout()->addWidget(createText(message.text, bubble));
-    const QString time = timeText(message.createdAt);
+    const QString time =
+        timeText(message.createdAt) + (message.editedAt.isValid() ? tr(", edited") : QString());
     bubble->layout()->addWidget(
         createMeta(sender == Sender::ThisDevice ? time : message.deviceName + u", " + time));
-    return wrap(bubble, sender);
+    auto* row = new MessageRow(
+        bubble, sender == Sender::ThisDevice ? MessageRow::Side::Right : MessageRow::Side::Left, widget());
+    connect(row, &MessageRow::editRequested, this, [this, message] { emit editRequested(message); });
+    connect(row, &MessageRow::deleteRequested, this, [this, message] { emit deleteRequested(message); });
+    m_messages.insert(message.id, row);
+    return row;
 }
 
 QWidget* ConversationView::createOutgoingRow(const Outgoing& outgoing) {

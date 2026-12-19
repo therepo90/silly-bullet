@@ -19,6 +19,28 @@ const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
 const milliseconds = z.coerce.number().int().nonnegative();
 
+const serviceAccount = z.object({
+  project_id: z.string().min(1),
+  client_email: z.string().min(1),
+  private_key: z.string().min(1),
+});
+
+/** The service account's JSON file in base64: environment variables do not take its line breaks well. */
+const firebaseAccount = z
+  .string()
+  .default('')
+  .transform((value, context) => {
+    if (value === '') return undefined;
+    try {
+      const account = serviceAccount.parse(JSON.parse(Buffer.from(value, 'base64').toString('utf8')));
+      return { projectId: account.project_id, clientEmail: account.client_email, privateKey: account.private_key };
+    } catch {
+      // Without details: they could contain the key.
+      context.addIssue({ code: 'custom', message: 'must be the JSON file of a service account, in base64' });
+      return z.NEVER;
+    }
+  });
+
 const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(0).max(65535).default(4100),
   // Where Capacitor serves the mobile app from: Android and iOS.
@@ -50,6 +72,7 @@ const environmentSchema = z.object({
   UPLOAD_API_JWT_SECRET: z.string().min(1),
   UPLOAD_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
   UPLOAD_PART_BYTES: z.coerce.number().int().min(1024).max(50_000_000).default(45_000_000),
+  FIREBASE_SERVICE_ACCOUNT: firebaseAccount,
   SESSION_IDLE_DAYS: z.coerce.number().int().positive().default(180),
   CODE_TTL_MS: milliseconds.default(15 * 60_000),
   CODE_COOLDOWN_MS: milliseconds.default(60_000),
@@ -84,6 +107,7 @@ export class ConfigLoader {
         tokenTtlSeconds: env.UPLOAD_TOKEN_TTL_SECONDS,
         partBytes: env.UPLOAD_PART_BYTES,
       }),
+      firebase: env.FIREBASE_SERVICE_ACCOUNT,
       sessionIdleDays: env.SESSION_IDLE_DAYS,
       codeTtlMs: env.CODE_TTL_MS,
       codeCooldownMs: env.CODE_COOLDOWN_MS,

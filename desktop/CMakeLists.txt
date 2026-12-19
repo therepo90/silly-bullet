@@ -68,6 +68,7 @@ add_library(sillybullet_ui STATIC
     src/ui/LoginPage.cpp
     src/ui/MainWindow.cpp
     src/ui/MediaGallery.cpp
+    src/ui/MessageRow.cpp
     src/ui/MessageText.cpp
     src/ui/PhotoViewer.cpp
     src/ui/Theme.cpp

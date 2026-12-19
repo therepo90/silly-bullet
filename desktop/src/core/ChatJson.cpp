@@ -22,11 +22,13 @@ bool isWebUrl(const QUrl& url) {
 std::optional<Message> ChatJson::parseMessage(const QJsonObject& json) {
     Message message;
     message.id = json["id"].toInteger();
+    message.revision = json["revision"].toInteger();
     message.clientId = json["clientId"].toString();
     message.deviceId = json["deviceId"].toString();
     message.deviceName = json["deviceName"].toString();
     message.text = json["text"].toString();
     message.createdAt = QDateTime::fromString(json["createdAt"].toString(), Qt::ISODateWithMs);
+    message.editedAt = QDateTime::fromString(json["editedAt"].toString(), Qt::ISODateWithMs);
     if (message.id <= 0 || message.clientId.isEmpty() || !message.createdAt.isValid())
         return std::nullopt;
     if (json["attachment"].isObject()) {

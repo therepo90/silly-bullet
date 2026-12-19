@@ -53,4 +53,9 @@ export interface SessionRepository {
   /** Also marks the session as used; returns undefined when it is unknown or idle for too long. */
   findActive(tokenHash: string, idleDays: number): Promise<Session | undefined>;
   remove(tokenHash: string): Promise<void>;
+  /** Takes the push token away from any other session: a phone belongs to whoever signed in last. */
+  setPushToken(tokenHash: string, pushToken: string | null): Promise<void>;
+  /** Of the user's phones, except the device that sends. */
+  pushTokens(userId: string, exceptDeviceId: string): Promise<string[]>;
+  forgetPushToken(pushToken: string): Promise<void>;
 }
