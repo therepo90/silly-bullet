@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), newest first.
 
+## 2026-12-24 – docs: to-do list for free accounts and Cloudflare R2
+
+### Added
+
+- A to-do list (`docs/todo.md`): free accounts with expiring files, Cloudflare R2 and what it costs.
+
 ## 2026-12-19 – feat: edit and delete messages, push to phones
 
 ### Changed

@@ -64,5 +64,5 @@ API: `POST /auth/register|verify|login|logout|password-reset/request|password-re
 
 ## Not done or not verified
 
-macOS (the code is there, never built), deleting files (upload-api cannot), film
-thumbnails, installer and code signing, mobile app.
+macOS (the code is there, never built), deleting the files of a deleted message (upload-api has `DELETE /file/:id` for tokens
+with `canDelete`; the server does not call it yet), film thumbnails, installer and code signing. Planned: [docs/todo.md](docs/todo.md).
