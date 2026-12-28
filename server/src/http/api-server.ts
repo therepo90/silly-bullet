@@ -35,6 +35,7 @@ import {
 const JSON_LIMIT = '2mb';
 const PREFLIGHT_CACHE_SECONDS = 600;
 const EVENTS_PATH = '/api/events';
+const METRICS_PATH = '/metrics';
 const MESSAGE_KIND = { Text: 'text', File: 'file' } as const;
 
 @injectable()
@@ -83,7 +84,7 @@ export class ApiServer {
     app.get('/health', (_request, response) => {
       response.json({ status: 'ok' });
     });
-    app.get('/metrics', async (_request, response) => {
+    app.get(METRICS_PATH, async (_request, response) => {
       response.type(this.metrics.contentType).send(await this.metrics.render());
     });
 
@@ -212,6 +213,7 @@ export class ApiServer {
       if (path !== EVENTS_PATH) {
         this.metrics.requests.observe({ method, status: response.statusCode }, milliseconds / 1000);
       }
+      if (path === METRICS_PATH) return; // asked for all the time
       console.log(JSON.stringify({ at: new Date().toISOString(), method, path, status: response.statusCode, milliseconds }));
     });
     next();

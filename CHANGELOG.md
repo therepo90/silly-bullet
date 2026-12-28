@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com), newest first.
 
+## 2026-12-28 – chore: no log of /metrics
+
+### Changed
+
+- Requests for `/metrics` are no longer in the log.
+
 ## 2026-12-24 – docs: to-do list for free accounts and Cloudflare R2
 
 ### Added
